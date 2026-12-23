@@ -152,9 +152,18 @@ async function together() {
         .join() === "clash,saved",
       clash,
     );
+    const last = owner.snapshot().tasks.find(({ id }) => id === task.id);
     await owner.deleteTask(task.id);
     await until("a deleted task is gone for everyone", () =>
       boards.every((board) => board.snapshot().tasks.length === 3),
+    );
+    const [deleted, ...others] = await owner.deletedTasks();
+    check(
+      "it is listed as it was, with who deleted it",
+      !others.length &&
+        deleted?.task.head.id === last?.head.id &&
+        deleted?.by === channel.owner.pubkey,
+      [deleted?.task.title, last?.title, others.length],
     );
     await owner.restoreTask(task.id);
     await until("a restored one is back for everyone", () =>

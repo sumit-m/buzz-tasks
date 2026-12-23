@@ -93,6 +93,13 @@ export type EditResult =
   /** Someone else set these fields meanwhile; `task` is theirs. */
   | Readonly<{ status: "clash"; task: Task; fields: (keyof TaskFields)[] }>;
 
+export type DeletedTask = Readonly<{
+  /** As it was. */
+  task: Task;
+  by: string;
+  at: number;
+}>;
+
 export type Board = ReturnType<typeof openBoard>;
 
 const ATTEMPTS = 8;
@@ -104,6 +111,9 @@ const SAVE_MS = 20_000;
 const READ_WAIT = 90;
 const SAVE_WAIT = 10;
 const RETRY_MS = 10_000;
+/** What the relay takes as the start of a conversation. */
+const CHAT_KINDS = [9, 40002, 45001, 45003];
+const ARRIVAL_WAITS = [150, 300, 600, 1200, 2400, 4800];
 /** The most the app reads at once. */
 const READ_LIMIT = 500;
 
@@ -450,15 +460,21 @@ export function openBoard(
         .at(-1)?.order,
     );
 
-  /** The first number from `from` that no task has or had. */
-  async function freeNumber(from: number): Promise<number> {
+  /** The tasks numbered from `from`, deleted ones too, and the first number
+   * after them that none has or had. */
+  async function numbered(
+    from: number,
+  ): Promise<{ heads: RelayEvent[]; free: number }> {
+    const heads: RelayEvent[] = [];
     for (let start = from; ; start += NUMBERS_AT_ONCE) {
       const ids = Array.from({ length: NUMBERS_AT_ONCE }, (_, at) =>
         derivedId(channel, TYPE.task, String(start + at)),
       );
-      const taken = new Set((await readHeads(ids)).map(recordOf));
+      const found = await readHeads(ids);
+      heads.push(...found);
+      const taken = new Set(found.map(recordOf));
       const last = ids.findLastIndex((id) => taken.has(id));
-      if (last < NUMBERS_AT_ONCE - 1) return start + last + 1;
+      if (last < NUMBERS_AT_ONCE - 1) return { heads, free: start + last + 1 };
     }
   }
 
@@ -491,7 +507,7 @@ export function openBoard(
         revision({ channel, type: TYPE.task, id }, undefined, snapshot),
       );
       if (event) return taskOf(event) as Task;
-      number = await freeNumber(number);
+      number = (await numbered(number)).free;
     }
     throw lost();
   }
@@ -577,6 +593,32 @@ export function openBoard(
       head && !isDeletion(head) ? deletion(head) : undefined,
     ).then(() => {});
 
+  /** Those that can come back, the last deleted first. */
+  async function deletedTasks(): Promise<DeletedTask[]> {
+    check("deleteTasks");
+    const deletions = (await numbered(1)).heads.filter(isDeletion);
+    const before = new Map<string | undefined, RelayEvent>();
+    for (let from = 0; from < deletions.length; from += NUMBERS_AT_ONCE) {
+      const ids = deletions
+        .slice(from, from + NUMBERS_AT_ONCE)
+        .flatMap((event) => tag(event, "prev") ?? []);
+      for (const event of await read({
+        ids,
+        kinds: [RECORD_KIND],
+        "#h": [channel],
+        limit: ids.length,
+      }))
+        before.set(event.id, event);
+    }
+    return deletions
+      .flatMap((event) => {
+        const last = before.get(tag(event, "prev"));
+        const task = last && taskOf(last);
+        return task ? [{ task, by: event.pubkey, at: event.created_at }] : [];
+      })
+      .sort((a, b) => b.at - a.at);
+  }
+
   async function restoreTask(id: string): Promise<void> {
     check("deleteTasks");
     const revisions = await readRevisions(id);
@@ -586,6 +628,17 @@ export function openBoard(
       head && isDeletion(head) ? restoration(head, last) : undefined,
     );
   }
+
+  /** Whether a message is in the channel, and not deleted. */
+  const hasMessage = async (id: string) =>
+    (
+      await read({
+        ids: [id],
+        kinds: CHAT_KINDS,
+        "#h": [channel],
+        limit: 1,
+      })
+    ).length > 0;
 
   /** Every saved version, oldest first; a deletion has no task. */
   const history = async (id: string) =>
@@ -736,7 +789,18 @@ export function openBoard(
       check("deleteTasks");
       await remove(id);
     },
+    deletedTasks,
     restoreTask,
+    hasMessage,
+    /** Resolves once the relay has a message just sent: only then can a task
+     * name it as its chat. False when it doesn't arrive. */
+    async messageArrives(id: string): Promise<boolean> {
+      for (const wait of ARRIVAL_WAITS) {
+        await new Promise((done) => setTimeout(done, wait));
+        if (await hasMessage(id)) return true;
+      }
+      return false;
+    },
     history,
     editLanes,
     setPermissions,

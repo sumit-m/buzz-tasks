@@ -51,7 +51,8 @@ export const DEFAULT_LANES: Lanes = {
   moved: {},
 };
 
-const isUnfinished = ({ type }: Lane) => type !== "done" && type !== "canceled";
+export const isUnfinished = ({ type }: Lane) =>
+  type !== "done" && type !== "canceled";
 const hasWhatItNeeds = (lanes: readonly Lane[]) =>
   lanes.some(({ type }) => type === "done") && lanes.some(isUnfinished);
 

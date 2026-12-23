@@ -2,15 +2,15 @@
  * way to run a change and tell when it fails. */
 import * as React from "react";
 import type { Board, BoardState, EditResult } from "../board.ts";
-import { assignedMessage } from "../links.ts";
+import { assignedMessage, chatMessage } from "../links.ts";
 import { laneFor } from "../settings.ts";
 import { PLUGIN_ID, type Task, type TaskFields } from "../task.ts";
-import type { HostUi, Markdown, PageSession } from "./host.ts";
+import type { Conversation, HostUi, PageSession } from "./host.ts";
 import css from "./styles.css";
 
 export type Page = Readonly<{
   ui: HostUi;
-  Markdown: Markdown;
+  conversation: Conversation;
   session: PageSession;
   channel: string;
   viewer: string;
@@ -30,6 +30,46 @@ export function usePage(): Page {
   const page = React.useContext(PageContext);
   if (!page) throw new Error("Not inside a task page");
   return page;
+}
+
+/** The app's controls, for what shows both here and in a chat. */
+export const UiContext = React.createContext<HostUi | undefined>(undefined);
+
+/** The app's own tooltip on `children`, one element of ours; none without
+ * `text`. Only for what isn't said in it or beside it. */
+export function Hint({
+  below = false,
+  children,
+  text,
+}: {
+  /** For what has the tab's own row above it. */
+  below?: boolean;
+  children: React.ReactElement;
+  text: string;
+}) {
+  const ui = React.useContext(UiContext);
+  return ui && text ? (
+    <ui.Tooltip content={text} side={below ? "bottom" : "top"}>
+      {children}
+    </ui.Tooltip>
+  ) : (
+    children
+  );
+}
+
+/** How wide the element is, kept current; 0 until it shows. */
+export function useWidth(element: React.RefObject<HTMLElement | null>): number {
+  const [width, setWidth] = React.useState(0);
+  React.useLayoutEffect(() => {
+    const shown = element.current;
+    if (!shown) return;
+    const measure = () => setWidth(shown.clientWidth);
+    measure();
+    const resized = new ResizeObserver(measure);
+    resized.observe(shown);
+    return () => resized.disconnect();
+  }, [element]);
+  return width;
 }
 
 /** Changes with the styles, so an updated plugin brings its own. */
@@ -128,6 +168,9 @@ export function useMembers(): Readonly<{
   return { members, person };
 }
 
+/** How long a notice offers to undo something. */
+export const UNDO_MS = 5_000;
+
 export const messageOf = (reason: unknown) =>
   reason instanceof Error ? reason.message : "Something went wrong.";
 
@@ -166,15 +209,31 @@ export function useChanges() {
   };
   const edit = (task: Task, changes: Partial<TaskFields>): Promise<boolean> =>
     attempt(async () => settle(await board.editTask(task, changes), changes));
-  /** Tells people other than the viewer that `task` is theirs. */
-  const tell = (task: Task, pubkeys: readonly string[]) => {
+  /** Posts the task in the channel and makes the thread below it its chat,
+   * unless someone started one meanwhile. */
+  const newChat = async (task: Task): Promise<string> => {
+    const thread = session.messages?.send(channel, chatMessage(task, channel));
+    if (!thread || !(await board.messageArrives(thread)))
+      throw new Error("The message couldn't be sent.");
+    if (board.can("editTasks")) await board.editTask(task, { thread });
+    return thread;
+  };
+  const startChat = (task: Task) => attempt(() => newChat(task));
+  /** Tells people other than the viewer, in the task's chat, that it is
+   * theirs. An agent answers where it was told, so never in the channel. */
+  const tell = async (task: Task, pubkeys: readonly string[]) => {
     const others = pubkeys.filter((pubkey) => pubkey !== viewer);
     if (!others.length) return;
+    const names = others.map((pubkey) => person(pubkey).handle);
     try {
-      if (!session.messages) throw new Error();
-      const names = others.map((pubkey) => person(pubkey).handle);
-      session.messages.send(
+      const { thread } = task;
+      const chat =
+        thread && (await board.hasMessage(thread))
+          ? thread
+          : await newChat(task);
+      session.messages?.reply(
         channel,
+        chat,
         assignedMessage(names, task, channel),
         others,
       );
@@ -190,6 +249,7 @@ export function useChanges() {
       message: `#${task.number} ${archived ? "archived" : "restored"}.`,
       ...(archived
         ? {
+            duration: UNDO_MS,
             action: {
               label: "Undo",
               onClick: () =>
@@ -204,7 +264,7 @@ export function useChanges() {
       await navigator.clipboard.writeText(text);
       ui.toast({ message: done });
     });
-  return { archive, attempt, copy, edit, tell };
+  return { archive, attempt, copy, edit, startChat, tell };
 }
 
 export function useNames() {

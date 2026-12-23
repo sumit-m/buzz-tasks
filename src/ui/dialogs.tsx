@@ -1,7 +1,8 @@
 /** New task, Permissions and the question before deleting a task. */
 import * as React from "react";
-import { dayLabel } from "../dates.ts";
-import { matches, NO_FILTERS } from "../filters.ts";
+import type { DeletedTask } from "../board.ts";
+import { dayLabel, dayOf } from "../dates.ts";
+import { isFound } from "../filters.ts";
 import { RELATED } from "../history.ts";
 import { RELATIONS, refOf, relationsOf } from "../relations.ts";
 import { ACTIONS, type Action, type Audience } from "../roles.ts";
@@ -26,7 +27,14 @@ import {
   PRIORITY_NAME,
   PriorityMark,
 } from "./icons.tsx";
-import { useChanges, useMembers, useNames, usePage } from "./page.tsx";
+import {
+  messageOf,
+  UNDO_MS,
+  useChanges,
+  useMembers,
+  useNames,
+  usePage,
+} from "./page.tsx";
 import { Face } from "./parts.tsx";
 import { Menu } from "./popover.tsx";
 
@@ -359,8 +367,7 @@ export function LinkDialog({ onClose, task }: { onClose(): void; task: Task }) {
   const ref = refOf(address);
   const found = state.tasks
     .filter(
-      (one) =>
-        one.id !== task.id && !one.archived && matches(one, NO_FILTERS, search),
+      (one) => one.id !== task.id && !one.archived && isFound(one, search),
     )
     .slice(0, RESULTS);
   const ready = relation ? !!other : !!ref;
@@ -465,54 +472,140 @@ export function LinkDialog({ onClose, task }: { onClose(): void; task: Task }) {
   );
 }
 
+const AWAY = [
+  { value: "archived", label: "Archived" },
+  { value: "deleted", label: "Deleted" },
+] as const;
+
+/** What is off the board, to bring back. */
 export function ArchivedTasks({ onClose }: { onClose(): void }) {
+  const { board, ui } = usePage();
+  const [tab, setTab] = React.useState<string>("archived");
+  const both = board.can("deleteTasks");
+  return (
+    <ui.Dialog
+      onOpenChange={(open) => open || onClose()}
+      open
+      title={
+        <Title icon="archive">
+          {both ? "Archived and deleted tasks" : "Archived tasks"}
+        </Title>
+      }
+    >
+      <div className="cht cht-archived">
+        {both ? (
+          <ui.Tabs
+            items={AWAY}
+            label="Archived or deleted"
+            onValueChange={setTab}
+            size="sm"
+            value={tab}
+            variant="segmented"
+          />
+        ) : null}
+        {both && tab === "deleted" ? (
+          <Deleted />
+        ) : (
+          <Archived onClose={onClose} />
+        )}
+      </div>
+    </ui.Dialog>
+  );
+}
+
+function Archived({ onClose }: { onClose(): void }) {
   const { board, openTask, state, ui } = usePage();
   const { archive } = useChanges();
   const tasks = state.tasks
     .filter(({ archived }) => archived)
     .sort((a, b) => b.updatedAt - a.updatedAt);
   return (
-    <ui.Dialog
-      onOpenChange={(open) => open || onClose()}
-      open
-      title={<Title icon="archive">Archived tasks</Title>}
-    >
-      <div className="cht cht-archived">
-        {tasks.map((task) => (
-          <div className="cht-archived-task" key={task.id}>
-            <button
-              className="cht-found-task"
-              onClick={() => {
-                onClose();
-                openTask(task.id);
-              }}
-              type="button"
+    <>
+      {tasks.map((task) => (
+        <div className="cht-archived-task" key={task.id}>
+          <button
+            className="cht-found-task"
+            onClick={() => {
+              onClose();
+              openTask(task.id);
+            }}
+            type="button"
+          >
+            <KindMark kind={task.kind} />
+            <span className="cht-cut">
+              #{task.number} {task.title}
+            </span>
+          </button>
+          {board.can("editTasks") && !task.newer ? (
+            <ui.Button
+              onClick={() => void archive(task, false)}
+              size="sm"
+              variant="subtle"
             >
-              <KindMark kind={task.kind} />
-              <span className="cht-cut">
-                #{task.number} {task.title}
-              </span>
-            </button>
-            {board.can("editTasks") && !task.newer ? (
-              <ui.Button
-                onClick={() => void archive(task, false)}
-                size="sm"
-                variant="subtle"
-              >
-                Restore
-              </ui.Button>
-            ) : null}
-          </div>
-        ))}
-        {tasks.length ? null : <p className="cht-hint">Nothing archived.</p>}
-        {state.partial ? (
-          <p className="cht-hint">
-            This channel has too many tasks to show finished ones here.
-          </p>
-        ) : null}
-      </div>
-    </ui.Dialog>
+              Restore
+            </ui.Button>
+          ) : null}
+        </div>
+      ))}
+      {tasks.length ? null : <p className="cht-hint">Nothing archived.</p>}
+      {state.partial ? (
+        <p className="cht-hint">
+          This channel has too many tasks to show finished ones here.
+        </p>
+      ) : null}
+    </>
   );
+}
+
+function Deleted() {
+  const { board, today, ui } = usePage();
+  const { attempt } = useChanges();
+  const { person } = useMembers();
+  const [tasks, setTasks] = React.useState<readonly DeletedTask[]>();
+  const [error, setError] = React.useState<string>();
+  const [restoring, setRestoring] = React.useState<string>();
+  React.useEffect(() => {
+    let left = false;
+    board.deletedTasks().then(
+      (found) => left || setTasks(found),
+      (reason) => left || setError(messageOf(reason)),
+    );
+    return () => {
+      left = true;
+    };
+  }, [board]);
+  const restore = async ({ id, number }: Task) => {
+    setRestoring(id);
+    const done = await attempt(() => board.restoreTask(id));
+    setRestoring(undefined);
+    if (!done) return;
+    setTasks((all) => all?.filter(({ task }) => task.id !== id));
+    ui.toast({ message: `#${number} restored.` });
+  };
+  if (!tasks) return <p className="cht-hint">{error ?? "Loading…"}</p>;
+  if (!tasks.length) return <p className="cht-hint">Nothing deleted.</p>;
+  return tasks.map(({ at, by, task }) => (
+    <div className="cht-archived-task" key={task.id}>
+      <div className="cht-deleted-task">
+        <KindMark kind={task.kind} />
+        <span className="cht-cut">
+          #{task.number} {task.title}
+        </span>
+        <small>
+          {person(by).name} · {dayLabel(dayOf(new Date(at * 1000)), today)}
+        </small>
+      </div>
+      <ui.Button
+        disabled={!!restoring}
+        loading={restoring === task.id}
+        onClick={() => void restore(task)}
+        size="sm"
+        variant="subtle"
+      >
+        Restore
+      </ui.Button>
+    </div>
+  ));
 }
 
 export function DeleteTask({ onClose, task }: { onClose(): void; task: Task }) {
@@ -528,6 +621,7 @@ export function DeleteTask({ onClose, task }: { onClose(): void; task: Task }) {
     onClose();
     ui.toast({
       message: `#${task.number} deleted.`,
+      duration: UNDO_MS,
       action: {
         label: "Undo",
         onClick: () => void attempt(() => board.restoreTask(task.id)),

@@ -3,10 +3,10 @@ import * as React from "react";
 import type { Board } from "../board.ts";
 import type { Boards } from "../boards.ts";
 import { dayOf } from "../dates.ts";
-import { type Filters, isFiltered, matches } from "../filters.ts";
+import { type Filters, isFiltered, matches, NO_FILTERS } from "../filters.ts";
 import type { Place } from "../links.ts";
 import { blockedTasks } from "../relations.ts";
-import { laneFor } from "../settings.ts";
+import { isUnfinished, type LaneType, laneFor } from "../settings.ts";
 import { PLUGIN_ID, type Task, type TaskFields } from "../task.ts";
 import { type Column, Kanban, List } from "./Board.tsx";
 import {
@@ -16,15 +16,24 @@ import {
   NewTask,
   PermissionsDialog,
 } from "./dialogs.tsx";
-import type { HostUi, Markdown, PageSession, Relay, UseSplit } from "./host.ts";
+import type {
+  Conversation,
+  HostUi,
+  PageSession,
+  Relay,
+  UseSplit,
+} from "./host.ts";
 import { Icon } from "./icons.tsx";
 import { type LaneDialog, LaneDialogs } from "./Lanes.tsx";
+import { Overview, type Show } from "./Overview.tsx";
 import {
   messageOf,
   type Page,
   PageProvider,
   Styled,
+  UiContext,
   usePage,
+  useWidth,
 } from "./page.tsx";
 import { ContextMenu } from "./popover.tsx";
 import { type Ask, TaskMenu } from "./TaskMenu.tsx";
@@ -39,7 +48,7 @@ export type Services = Readonly<{
   relay: Relay;
   ui: HostUi;
   useSplit: UseSplit;
-  Markdown: Markdown;
+  conversation: Conversation;
 }>;
 
 /** Room for two lanes and a bit; below it Kanban shows as the list. */
@@ -96,7 +105,7 @@ export function Tasks({
   channel: string;
   services: Services;
 }) {
-  const { boards, Markdown, relay, ui, useSplit } = services;
+  const { boards, conversation, relay, ui, useSplit } = services;
   const session = useConnection(relay);
   const { board, error } = useBoard(boards, session, channel);
   if (!session || !board) return <Note text={error ?? "Connecting…"} />;
@@ -106,7 +115,7 @@ export function Tasks({
       boards={boards}
       channel={channel}
       key={channel}
-      Markdown={Markdown}
+      conversation={conversation}
       session={session}
       ui={ui}
       useSplit={useSplit}
@@ -131,7 +140,7 @@ function Opened({
   board,
   boards,
   channel,
-  Markdown,
+  conversation,
   session,
   ui,
   useSplit,
@@ -139,7 +148,7 @@ function Opened({
   board: Board;
   boards: Boards;
   channel: string;
-  Markdown: Markdown;
+  conversation: Conversation;
   session: PageSession;
   ui: HostUi;
   useSplit: UseSplit;
@@ -166,7 +175,7 @@ function Opened({
   if (state.status === "loading") return <Note text="Loading tasks…" />;
   const page: Page = {
     ui,
-    Markdown,
+    conversation,
     session,
     channel,
     viewer: session.viewer ?? "",
@@ -180,9 +189,11 @@ function Opened({
     },
   };
   return (
-    <PageProvider value={page}>
-      <Pages boards={boards} useSplit={useSplit} />
-    </PageProvider>
+    <UiContext.Provider value={ui}>
+      <PageProvider value={page}>
+        <Pages boards={boards} useSplit={useSplit} />
+      </PageProvider>
+    </UiContext.Provider>
   );
 }
 
@@ -202,19 +213,22 @@ const suggested = (filters: Filters): Partial<TaskFields> =>
   }) as Partial<TaskFields>;
 
 function Pages({ boards, useSplit }: { boards: Boards; useSplit: UseSplit }) {
-  const { board, channel, session, state, ui } = usePage();
-  const [view] = useView(channel);
-  const [display] = useDisplay();
+  const { board, channel, session, state, today, ui } = usePage();
+  const [view, setView] = useView(channel);
+  const [display, setDisplay] = useDisplay();
+  const { overview } = display;
   const { handle, ref: root } = useSplit(
     session.scope,
     `${PLUGIN_ID}.task`,
     PANEL_WIDTH,
     PANEL_MIN_WIDTH,
   );
-  const [width, setWidth] = React.useState(0);
+  const width = useWidth(root);
   const [dialog, setDialog] = React.useState<Dialog>();
   /** The task whose title is a field on its card. */
   const [renaming, setRenaming] = React.useState<string>();
+  /** The lane to bring into view once the tasks show. */
+  const [sought, setSought] = React.useState<LaneType>();
   const [laneDialog, setLaneDialog] = React.useState<LaneDialog>();
   const [menu, setMenu] = React.useState<{
     x: number;
@@ -224,16 +238,6 @@ function Pages({ boards, useSplit }: { boards: Boards; useSplit: UseSplit }) {
   const openId = React.useSyncExternalStore(boards.subscribe, () =>
     boards.openTask(channel),
   );
-  React.useLayoutEffect(() => {
-    const element = root.current;
-    if (!element) return;
-    const measure = () => setWidth(element.clientWidth);
-    measure();
-    const resized = new ResizeObserver(measure);
-    resized.observe(element);
-    return () => resized.disconnect();
-  }, [root]);
-
   const open = state.tasks.find(({ id }) => id === openId);
   const pointed = menu && state.tasks.find(({ id }) => id === menu.id);
   const wide = width >= KANBAN_WIDTH;
@@ -251,9 +255,12 @@ function Pages({ boards, useSplit }: { boards: Boards; useSplit: UseSplit }) {
       const all = shown.filter(
         (task) => laneFor(state.lanes, task).id === lane.id,
       );
-      const wanted = all.filter((task) => matches(task, view.filters, search));
+      const finished = !isUnfinished(lane);
+      const wanted = all.filter((task) =>
+        matches(task, view.filters, search, { finished, today }),
+      );
       const recent =
-        since && (lane.type === "done" || lane.type === "canceled")
+        since && finished
           ? wanted.filter((task) => (task.finishedAt ?? task.updatedAt) > since)
           : wanted;
       return {
@@ -285,6 +292,19 @@ function Pages({ boards, useSplit }: { boards: Boards; useSplit: UseSplit }) {
   const close = () => setDialog(undefined);
   const nothing = columns.every(({ older, shown }) => !shown.length && !older);
   const kanban = display.layout === "kanban" && wide;
+  /** From the Overview to the tasks, as they were last shown. */
+  const show: Show = ({ filters, lane }) => {
+    setView({ filters: { ...NO_FILTERS, ...filters }, search: undefined });
+    setDisplay({ overview: false, ...(filters ? { filters: true } : {}) });
+    setSought(lane);
+  };
+  React.useLayoutEffect(() => {
+    if (!sought || overview) return;
+    root.current
+      ?.querySelector(`[data-lane="${sought}"]`)
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    setSought(undefined);
+  }, [overview, root, sought]);
 
   const above = (
     <>
@@ -294,7 +314,7 @@ function Pages({ boards, useSplit }: { boards: Boards; useSplit: UseSplit }) {
         onPermissions={() => setDialog({ kind: "permissions" })}
         wide={wide}
       />
-      <Search />
+      {overview ? null : <Search />}
       {readOnly ? <p className="cht-banner">{readOnly}</p> : null}
       {state.status === "error" ? (
         <p className="cht-banner">
@@ -314,10 +334,10 @@ function Pages({ boards, useSplit }: { boards: Boards; useSplit: UseSplit }) {
           out.
         </p>
       ) : null}
-      {nothing && narrowed && !kanban ? (
+      {nothing && narrowed && !kanban && !overview ? (
         <p className="cht-banner">No task matches.</p>
       ) : null}
-      {!shown.length && !wide ? (
+      {!shown.length && (overview || !wide) ? (
         <ui.EmptyState
           description={
             board.can("addTasks")
@@ -349,6 +369,8 @@ function Pages({ boards, useSplit }: { boards: Boards; useSplit: UseSplit }) {
         if (event.key !== "Escape" || event.defaultPrevented || !open) return;
         if (!page.contains(target as Node)) return;
         event.stopPropagation();
+        const field = target as HTMLElement;
+        if (field.isContentEditable) return field.blur();
         boards.show({ channel });
         requestAnimationFrame(() =>
           page
@@ -360,7 +382,20 @@ function Pages({ boards, useSplit }: { boards: Boards; useSplit: UseSplit }) {
       <div className="cht-pages" ref={root}>
         {alone ? null : above}
         <div className="cht-work" data-beside={(open && beside) || undefined}>
-          {alone ? null : kanban ? <Kanban {...props} /> : <List {...props} />}
+          {alone ? null : overview ? (
+            shown.length ? (
+              <Overview
+                onRename={setRenaming}
+                onShow={show}
+                renaming={renaming}
+                selected={open?.id}
+              />
+            ) : null
+          ) : kanban ? (
+            <Kanban {...props} />
+          ) : (
+            <List {...props} />
+          )}
           {open ? (
             <TaskPanel
               handle={beside ? handle : null}
@@ -382,7 +417,10 @@ function Pages({ boards, useSplit }: { boards: Boards; useSplit: UseSplit }) {
         </ContextMenu>
       ) : null}
       {dialog?.kind === "new" ? (
-        <NewTask from={suggested(view.filters)} onClose={close} />
+        <NewTask
+          from={suggested(overview ? NO_FILTERS : view.filters)}
+          onClose={close}
+        />
       ) : null}
       {dialog?.kind === "archived" ? <ArchivedTasks onClose={close} /> : null}
       {dialog?.kind === "permissions" ? (

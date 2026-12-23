@@ -28,6 +28,8 @@ export const DONE_NAME: Record<DoneWindow, string> = {
 export const DENSITIES = ["comfortable", "compact"] as const;
 export type Display = Readonly<{
   layout: Layout;
+  /** The tasks in numbers, in place of that layout. */
+  overview: boolean;
   hiddenLanes: readonly LaneType[];
   hiddenFields: readonly CardField[];
   swimlanes: Swimlanes;
@@ -51,6 +53,7 @@ const FRESH: View = {
 
 const DEFAULTS: Display = {
   layout: "kanban",
+  overview: false,
   hiddenLanes: [],
   hiddenFields: [],
   swimlanes: "none",
@@ -70,6 +73,7 @@ function stored(): Display {
       values.filter((value) => kept[key]?.includes?.(value));
     return {
       layout: one("layout", ["kanban", "list"]),
+      overview: one("overview", [true, false]),
       hiddenLanes: some("hiddenLanes", LANE_TYPES),
       hiddenFields: some("hiddenFields", CARD_FIELDS),
       swimlanes: one("swimlanes", SWIMLANES),

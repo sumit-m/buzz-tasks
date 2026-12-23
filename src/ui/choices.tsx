@@ -10,6 +10,7 @@ import {
   WEEKDAYS,
 } from "../dates.ts";
 import { toggled } from "../filters.ts";
+import { DUES, type Due } from "../overview.ts";
 import {
   COLORS,
   type Label,
@@ -316,7 +317,6 @@ function EditNamed({
               onClick={() =>
                 void attempt(() => board.editLabel(item.id, { color }))
               }
-              title={color}
               type="button"
             />
           ))}
@@ -557,6 +557,25 @@ const SOON = [
   ["In a week", 7],
   ["In two weeks", 14],
 ] as const;
+
+export const DUE_NAME: Record<Due, string> = {
+  overdue: "Overdue",
+  today: "Due today",
+  week: "Next 7 days",
+  none: "No due date",
+};
+/** When tasks are due, as a filter. */
+export const DuePeriods = ({ onChange, value }: Choices<Due>) =>
+  DUES.map((due) => (
+    <MenuItem
+      checked={value.includes(due)}
+      keepOpen
+      key={due}
+      onSelect={() => onChange(toggled(value, due))}
+    >
+      {DUE_NAME[due]}
+    </MenuItem>
+  ));
 
 export function DueChoices({ onChange, value }: Choice<string | undefined>) {
   const { today } = usePage();

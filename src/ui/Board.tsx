@@ -15,7 +15,7 @@ import { type Swimlane, type Swimlanes, swimlanesOf } from "../swimlanes.ts";
 import type { Priority, Task } from "../task.ts";
 import { Icon, KindTile, PRIORITY_NAME, PriorityMark } from "./icons.tsx";
 import { type LaneDialog, LaneHead } from "./Lanes.tsx";
-import { onEscape, useChanges, usePage } from "./page.tsx";
+import { Hint, onEscape, useChanges, usePage } from "./page.tsx";
 import { Chips, Faces, LabelDot } from "./parts.tsx";
 import { type CardField, DONE_NAME, useDisplay } from "./view.ts";
 
@@ -38,7 +38,10 @@ type Props = Readonly<{
 }>;
 
 /** A press opens the task, or closes it again; a double press renames it. */
-const presses = (toggle: () => void, rename: (() => void) | undefined) => ({
+export const presses = (
+  toggle: () => void,
+  rename: (() => void) | undefined,
+) => ({
   onClick: toggle,
   onDoubleClick: rename,
   onKeyDown: (event: React.KeyboardEvent) => {
@@ -51,7 +54,13 @@ const presses = (toggle: () => void, rename: (() => void) | undefined) => ({
   tabIndex: 0,
 });
 
-function Title({ onRenamed, task }: { onRenamed?: () => void; task: Task }) {
+export function Title({
+  onRenamed,
+  task,
+}: {
+  onRenamed?: () => void;
+  task: Task;
+}) {
   const { state } = usePage();
   const { edit } = useChanges();
   const { type } = laneFor(state.lanes, task);
@@ -423,15 +432,16 @@ export function Kanban({
     />
   );
   const addLane = board.can("changeLanes") ? (
-    <button
-      aria-label="Add lane"
-      className="cht-tool cht-add-lane"
-      onClick={() => onDialog({ kind: "add" })}
-      title="Add lane"
-      type="button"
-    >
-      <Icon name="plus" />
-    </button>
+    <Hint text="Add lane">
+      <button
+        aria-label="Add lane"
+        className="cht-tool cht-add-lane"
+        onClick={() => onDialog({ kind: "add" })}
+        type="button"
+      >
+        <Icon name="plus" />
+      </button>
+    </Hint>
   ) : null;
 
   return (
@@ -463,7 +473,11 @@ export function Kanban({
             <div className="cht-swimlane-heads">
               <div className="cht-cells">
                 {columns.map((column) => (
-                  <div className="cht-lane" key={column.lane.id}>
+                  <div
+                    className="cht-lane"
+                    data-lane={column.lane.type}
+                    key={column.lane.id}
+                  >
                     {head(column)}
                   </div>
                 ))}
@@ -522,6 +536,7 @@ export function Kanban({
                 <section
                   aria-label={lane.name}
                   className="cht-lane"
+                  data-lane={lane.type}
                   key={lane.id}
                 >
                   {head(cell.column)}
@@ -644,7 +659,7 @@ export function List({
   return (
     <div className="cht-list" data-density={density}>
       {columns.map(({ lane, older, shown }) => (
-        <section aria-label={lane.name} key={lane.id}>
+        <section aria-label={lane.name} data-lane={lane.type} key={lane.id}>
           <LaneHead
             count={shown.length}
             lane={lane}

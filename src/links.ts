@@ -46,7 +46,13 @@ export function taskIn(link: string): Required<Place> | undefined {
   return place?.task ? { channel: place.channel, task: place.task } : undefined;
 }
 
-const ASSIGNED = /^(@.+) I assigned you #\d+: .*\n(\S+)$/;
+const ABOUT = /^(?:@(.+) I assigned you )?#\d+: .*\n(\S+)$/;
+
+/** Starts a task's chat: it says which task without the plugin too. */
+export const chatMessage = (
+  task: Pick<Task, "number" | "title" | "id">,
+  channel: string,
+) => `#${task.number}: ${task.title}\n${linkTo({ channel, task: task.id })}`;
 
 /** Reads well without the plugin, and to an agent. */
 export const assignedMessage = (
@@ -54,15 +60,15 @@ export const assignedMessage = (
   task: Pick<Task, "number" | "title" | "id">,
   channel: string,
 ) =>
-  `${names.map((name) => `@${name}`).join(" ")} I assigned you #${task.number}: ${task.title}\n${linkTo({ channel, task: task.id })}`;
+  `${names.map((name) => `@${name}`).join(" ")} I assigned you ${chatMessage(task, channel)}`;
 
-/** The task a message is about, when it is nothing but its link or tells
- * someone they were assigned it. */
+/** The task a message is about, when it is nothing but its link, starts its
+ * chat or tells people they were assigned it; `told` are their names. */
 export function messageTask(
   content: string,
-): Readonly<{ task: Required<Place>; assigned: boolean }> | undefined {
+): Readonly<{ task: Required<Place>; told: readonly string[] }> | undefined {
   const text = content.trim();
-  const told = ASSIGNED.exec(text);
-  const task = taskIn(told?.[2] ?? text.replace(/^<(\S+)>$/, "$1"));
-  return task && { task, assigned: !!told };
+  const about = ABOUT.exec(text);
+  const task = taskIn(about?.[2] ?? text.replace(/^<(\S+)>$/, "$1"));
+  return task && { task, told: about?.[1]?.split(" @") ?? [] };
 }

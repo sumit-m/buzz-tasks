@@ -4,7 +4,7 @@ import * as React from "react";
 import { createBoards } from "./boards.ts";
 import { channelOfTab, PAGE, type Place, placeOf, tabOf } from "./links.ts";
 import { chatParts } from "./ui/cards.tsx";
-import type { HostUi, Markdown, Relay, UseSplit } from "./ui/host.ts";
+import type { Conversation, HostUi, Relay, UseSplit } from "./ui/host.ts";
 import { Icon } from "./ui/icons.tsx";
 import { Styled } from "./ui/page.tsx";
 import { type Services, Tasks, useConnection } from "./ui/Tasks.tsx";
@@ -39,12 +39,12 @@ type Context = Readonly<{
     useTabTitle?(label: string, icon?: React.ReactNode): void;
   }>;
   pages: Readonly<{ register(page: object): void }>;
-  conversation: Readonly<{
-    ui: Readonly<{ Markdown: Markdown }>;
-    registerMessage(renderer: object): void;
-    registerLink(renderer: object): void;
-    registerLinkPreview(renderer: object): void;
-  }>;
+  conversation: Conversation &
+    Readonly<{
+      registerMessage(renderer: object): void;
+      registerLink(renderer: object): void;
+      registerLinkPreview(renderer: object): void;
+    }>;
   reflect: Readonly<{
     get(name: "ui"): HostUi | undefined;
     get(name: "conversationFocus"): ConversationFocus | undefined;
@@ -72,7 +72,7 @@ export function apply(ctx: Context) {
     relay,
     ui,
     useSplit: panels.ui.useSplit,
-    Markdown: conversation.ui.Markdown,
+    conversation,
   };
   const icon = <Icon name="task" />;
 
@@ -171,6 +171,7 @@ function OpenTasks({
       icon={<Icon name="task" />}
       onClick={() => open(tabOf(channel))}
       size="sm"
+      title="Tasks"
     />
   );
 }

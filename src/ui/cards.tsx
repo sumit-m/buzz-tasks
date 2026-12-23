@@ -8,7 +8,7 @@ import { laneFor } from "../settings.ts";
 import type { Task } from "../task.ts";
 import { TaskId } from "./Board.tsx";
 import { Icon, KindMark, LaneMark } from "./icons.tsx";
-import { type Person, Styled, usePeople } from "./page.tsx";
+import { type Person, Styled, UiContext, usePeople } from "./page.tsx";
 import { Face } from "./parts.tsx";
 import { type Services, useBoard, useConnection } from "./Tasks.tsx";
 
@@ -191,35 +191,53 @@ function SlotCard({
   const place = taskIn(url) as Required<Place>;
   const { missing, person, state, task } = useTask(services, place);
   return (
-    <Styled className="cht-slot">
-      <button
-        className="cht-chat-card"
-        onClick={() => onOpen(place)}
-        type="button"
-      >
-        {task && state ? (
-          <>
+    <UiContext.Provider value={services.ui}>
+      <Styled className="cht-slot">
+        <button
+          className="cht-chat-card"
+          onClick={() => onOpen(place)}
+          type="button"
+        >
+          {task && state ? (
+            <>
+              <span className="cht-id">
+                <TaskId task={task} />
+                <Where state={state} task={task} />
+                {task.assignees.slice(0, 3).map((pubkey) => (
+                  <Face hint key={pubkey} person={person(pubkey)} />
+                ))}
+              </span>
+              <span className="cht-title">{task.title}</span>
+            </>
+          ) : (
             <span className="cht-id">
-              <TaskId task={task} />
-              <Where state={state} task={task} />
-              {task.assignees.slice(0, 3).map((pubkey) => (
-                <Face key={pubkey} person={person(pubkey)} />
-              ))}
+              <Icon name="task" size={14} />
+              {missing}
             </span>
-            <span className="cht-title">{task.title}</span>
-          </>
-        ) : (
-          <span className="cht-id">
-            <Icon name="task" size={14} />
-            {missing}
-          </span>
-        )}
-      </button>
-    </Styled>
+          )}
+        </button>
+      </Styled>
+    </UiContext.Provider>
   );
 }
 
-type Message = Readonly<{ content: string }>;
+/** Below the task's card, in its chat, who was told of it is enough. */
+const Told = ({ names }: { names: readonly string[] }) => (
+  <Styled className="cht-chips">
+    Assigned to
+    {names.map((name) => (
+      <span className="cht-mention" key={name}>
+        @{name}
+      </span>
+    ))}
+  </Styled>
+);
+
+type Message = Readonly<{
+  content: string;
+  /** Set on a reply. */
+  threadRootId?: string;
+}>;
 
 /** What the plugin adds to conversations. */
 export const chatParts = (services: Services) => ({
@@ -230,9 +248,11 @@ export const chatParts = (services: Services) => ({
     matches: ({ content }: Message) => !!messageTask(content),
     component({ message }: { message: Message }) {
       const about = messageTask(message.content);
+      if (about?.told.length && message.threadRootId)
+        return <Told names={about.told} />;
       return about ? (
         <TaskCard
-          assigned={about.assigned}
+          assigned={about.told.length > 0}
           onOpen={() => services.follow(about.task)}
           place={about.task}
           services={services}

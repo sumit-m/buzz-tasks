@@ -42,6 +42,7 @@ export function fakeRelay(owner = "olive") {
   record(owner, { kind: 9007, content: "", tags: [["h", CHANNEL]] });
 
   const matches = (event: RelayEvent, filter: Filter) =>
+    (!filter.ids || (filter.ids as string[]).includes(event.id)) &&
     Object.entries(filter).every(([name, values]) =>
       name.startsWith("#") && Array.isArray(values)
         ? event.tags.some(

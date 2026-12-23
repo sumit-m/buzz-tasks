@@ -1,9 +1,12 @@
-/** Above the tasks: filters, search, display options, permissions, New. */
+/** Above the tasks: which view, filters, search, display options,
+ * permissions, New. */
 import * as React from "react";
 import { isFiltered, NO_FILTERS, toggled } from "../filters.ts";
 import type { LaneType } from "../settings.ts";
 import type { Swimlanes } from "../swimlanes.ts";
 import {
+  DUE_NAME,
+  DuePeriods,
   KindChoices,
   LabelChoices,
   ModuleChoices,
@@ -21,7 +24,7 @@ import {
   PriorityBars,
   PriorityMark,
 } from "./icons.tsx";
-import { onEscape, useMembers, usePage } from "./page.tsx";
+import { Hint, onEscape, useMembers, usePage, useWidth } from "./page.tsx";
 import { Face, LabelDot } from "./parts.tsx";
 import { Menu, MenuItem, MenuLine, MenuTitle } from "./popover.tsx";
 import {
@@ -29,6 +32,7 @@ import {
   type CardField,
   type Display,
   DONE_NAME,
+  type Layout,
   useDisplay,
   useView,
 } from "./view.ts";
@@ -100,13 +104,8 @@ const OPTIONS = [
 ] as const;
 type Option = (typeof OPTIONS)[number];
 
-function DisplayOptions({
-  onArchived,
-  wide,
-}: {
-  onArchived(): void;
-  wide: boolean;
-}) {
+function DisplayOptions({ onArchived }: { onArchived(): void }) {
+  const { board } = usePage();
   const [display, setDisplay] = useDisplay();
   const [option, setOption] = React.useState<Option>();
   if (option)
@@ -121,24 +120,6 @@ function DisplayOptions({
     );
   return (
     <>
-      <MenuTitle>Show tasks as</MenuTitle>
-      <MenuItem
-        checked={display.layout === "kanban"}
-        icon="kanban"
-        keepOpen
-        onSelect={() => setDisplay({ layout: "kanban" })}
-      >
-        {wide ? "Kanban" : "Kanban, when wide enough"}
-      </MenuItem>
-      <MenuItem
-        checked={display.layout === "list"}
-        icon="list"
-        keepOpen
-        onSelect={() => setDisplay({ layout: "list" })}
-      >
-        List
-      </MenuItem>
-      <MenuLine />
       <MenuTitle>Show lanes</MenuTitle>
       {HIDEABLE.map((type) => (
         <MenuItem
@@ -161,7 +142,7 @@ function DisplayOptions({
       ))}
       <MenuLine />
       <MenuItem icon="archive" onSelect={onArchived}>
-        Archived tasks…
+        {board.can("deleteTasks") ? "Archived and deleted…" : "Archived tasks…"}
       </MenuItem>
     </>
   );
@@ -179,8 +160,10 @@ export function Toolbar({
   wide: boolean;
 }) {
   const { board, channel } = usePage();
-  const [view, setView] = useView(channel);
+  const [{ filters, search }, setView] = useView(channel);
   const [display, setDisplay] = useDisplay();
+  const { overview } = display;
+  const shown = overview ? "overview" : wide ? display.layout : "list";
   /** They slide on a press of their button, not when the page shows again. */
   const [pressed, setPressed] = React.useState(false);
   const tool = (
@@ -189,70 +172,97 @@ export function Toolbar({
     pressed: boolean | undefined,
     onClick: () => void,
   ) => (
-    <button
-      aria-label={label}
-      aria-pressed={pressed}
-      className="cht-tool"
-      onClick={onClick}
-      title={label}
-      type="button"
-    >
-      <Icon name={name} />
-    </button>
+    <Hint below text={label}>
+      <button
+        aria-label={label}
+        aria-pressed={pressed}
+        className="cht-tool"
+        onClick={onClick}
+        type="button"
+      >
+        <Icon name={name} />
+      </button>
+    </Hint>
+  );
+  const view = (
+    name: Layout | "overview",
+    label: string,
+    change: Partial<Display>,
+  ) => (
+    <Hint below text={label}>
+      <button
+        aria-label={label}
+        aria-pressed={shown === name}
+        onClick={() => setDisplay(change)}
+        type="button"
+      >
+        <Icon name={name} />
+      </button>
+    </Hint>
   );
   return (
     <div className="cht-head">
-      <button
-        aria-expanded={display.filters}
-        aria-label="Filters"
-        aria-pressed={display.filters}
-        className="cht-tool cht-filters-button"
-        // Tasks left out by filters one can't see.
-        data-on={(!display.filters && isFiltered(view.filters)) || undefined}
-        onClick={() => {
-          setPressed(true);
-          setDisplay({ filters: !display.filters });
-        }}
-        title={display.filters ? "Hide filters" : "Show filters"}
-        type="button"
-      >
-        <Icon name="filter" />
-      </button>
-      <Filters open={display.filters} slides={pressed} />
+      <span className="cht-layouts">
+        {view("overview", "Overview", { overview: true })}
+        {wide
+          ? view("kanban", "Kanban", { layout: "kanban", overview: false })
+          : null}
+        {view("list", "List", {
+          // Kanban is still what it is with room for it.
+          ...(wide ? { layout: "list" } : {}),
+          overview: false,
+        })}
+      </span>
+      {overview ? null : (
+        <>
+          <Hint below text={display.filters ? "Hide filters" : "Show filters"}>
+            <button
+              aria-expanded={display.filters}
+              aria-label="Filters"
+              aria-pressed={display.filters}
+              className="cht-tool cht-filters-button"
+              // Tasks left out by filters one can't see.
+              data-on={(!display.filters && isFiltered(filters)) || undefined}
+              onClick={() => {
+                setPressed(true);
+                setDisplay({ filters: !display.filters });
+              }}
+              type="button"
+            >
+              <Icon name="filter" />
+            </button>
+          </Hint>
+          <Filters open={display.filters} slides={pressed} />
+        </>
+      )}
       <span className="cht-tools">
-        {wide ? (
-          <span className="cht-layouts">
-            {(["kanban", "list"] as const).map((layout) => (
-              <button
-                aria-label={layout === "kanban" ? "Kanban" : "List"}
-                aria-pressed={display.layout === layout}
-                key={layout}
-                onClick={() => setDisplay({ layout })}
-                title={layout === "kanban" ? "Kanban" : "List"}
-                type="button"
-              >
-                <Icon name={layout} />
-              </button>
-            ))}
-          </span>
-        ) : null}
-        {tool("search", "Search tasks", view.search !== undefined, () =>
-          setView({ search: view.search === undefined ? "" : undefined }),
+        {overview ? null : (
+          <>
+            {tool("search", "Search tasks", search !== undefined, () =>
+              setView({ search: search === undefined ? "" : undefined }),
+            )}
+            <Menu
+              className="cht-tool"
+              hint
+              label="Display options"
+              trigger={<Icon name="display" />}
+            >
+              <DisplayOptions onArchived={onArchived} />
+            </Menu>
+          </>
         )}
-        <Menu
-          className="cht-tool"
-          label="Display options"
-          trigger={<Icon name="display" />}
-        >
-          <DisplayOptions onArchived={onArchived} wide={wide} />
-        </Menu>
         {board.can("changePermissions")
           ? tool("lock", "Permissions", undefined, onPermissions)
           : null}
         {board.can("addTasks") ? (
-          <button className="cht-new" onClick={onNew} type="button">
+          <button
+            aria-label="New task"
+            className="cht-new"
+            onClick={onNew}
+            type="button"
+          >
             <Icon name="plus" size={14} />
-            {wide ? "New task" : "New"}
+            {wide ? "New task" : <span>New</span>}
           </button>
         ) : null}
       </span>
@@ -260,13 +270,19 @@ export function Toolbar({
   );
 }
 
+/** Narrower, the filters show icons in place of their names. */
+const NAMES_WIDTH = 368;
+
 function Filter({
+  bare,
   children,
   chosen,
   icon,
   name,
   onClear,
 }: {
+  /** Shows no text. */
+  bare: boolean;
   children: React.ReactNode;
   chosen: readonly { key: string; icon: React.ReactNode; text: string }[];
   /** In place of the name where there is little room. */
@@ -279,6 +295,7 @@ function Filter({
     <span className="cht-filter" data-on={on || undefined}>
       <Menu
         className="cht-pill"
+        hint={bare}
         label={
           on ? `${name}: ${chosen.map(({ text }) => text).join(", ")}` : name
         }
@@ -343,6 +360,8 @@ function Filters({ open, slides }: { open: boolean; slides: boolean }) {
   const { channel, state, viewer } = usePage();
   const { person } = useMembers();
   const [{ filters }, setView] = useView(channel);
+  const root = React.useRef<HTMLFieldSetElement>(null);
+  const bare = useWidth(root) <= NAMES_WIDTH;
   const set = (change: Partial<typeof filters>) =>
     setView({ filters: { ...filters, ...change } });
   const named = <T extends { id: string; name: string }>(
@@ -359,10 +378,13 @@ function Filters({ open, slides }: { open: boolean; slides: boolean }) {
     <fieldset
       aria-label="Filters"
       className="cht-filters"
+      data-bare={bare || undefined}
       data-closed={!open || undefined}
       data-slides={slides || undefined}
+      ref={root}
     >
       <Filter
+        bare={bare}
         chosen={filters.assignees.map((pubkey) => ({
           key: pubkey,
           icon: pubkey ? (
@@ -387,6 +409,7 @@ function Filters({ open, slides }: { open: boolean; slides: boolean }) {
         />
       </Filter>
       <Filter
+        bare={bare}
         chosen={filters.kinds.map((kind) => ({
           key: kind,
           icon: <KindMark kind={kind} />,
@@ -403,6 +426,7 @@ function Filters({ open, slides }: { open: boolean; slides: boolean }) {
         />
       </Filter>
       <Filter
+        bare={bare}
         chosen={filters.priorities.map((priority) => ({
           key: priority,
           icon: <PriorityMark priority={priority} />,
@@ -421,6 +445,7 @@ function Filters({ open, slides }: { open: boolean; slides: boolean }) {
         />
       </Filter>
       <Filter
+        bare={bare}
         chosen={named(
           state.labels,
           filters.labels,
@@ -443,6 +468,7 @@ function Filters({ open, slides }: { open: boolean; slides: boolean }) {
         />
       </Filter>
       <Filter
+        bare={bare}
         chosen={named(
           state.modules,
           filters.modules,
@@ -458,6 +484,19 @@ function Filters({ open, slides }: { open: boolean; slides: boolean }) {
           picking
           value={filters.modules}
         />
+      </Filter>
+      <Filter
+        bare={bare}
+        chosen={filters.dues.map((due) => ({
+          key: due,
+          icon: <Icon name="calendar" size={14} />,
+          text: DUE_NAME[due],
+        }))}
+        icon={<Icon name="calendar" />}
+        name="Due"
+        onClear={() => set({ dues: [] })}
+      >
+        <DuePeriods onChange={(dues) => set({ dues })} value={filters.dues} />
       </Filter>
       {isFiltered(filters) ? (
         <button

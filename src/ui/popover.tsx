@@ -2,6 +2,7 @@
  * `popover` attribute), so nothing clips them, in a dialog neither. */
 import * as React from "react";
 import { Icon, type IconName } from "./icons.tsx";
+import { Hint } from "./page.tsx";
 
 type Point = Readonly<{ x: number; y: number }>;
 type Align = "start" | "end";
@@ -130,6 +131,7 @@ export function Menu({
   children,
   className,
   disabled,
+  hint = false,
   label,
   trigger,
 }: {
@@ -137,7 +139,9 @@ export function Menu({
   children: React.ReactNode;
   className?: string;
   disabled?: boolean;
-  /** Names the menu, and its button unless the button has text. */
+  /** Shows its name below it on hover. */
+  hint?: boolean;
+  /** Names the menu and its button. */
   label: string;
   trigger: React.ReactNode;
 }) {
@@ -147,21 +151,29 @@ export function Menu({
     setOpen(false);
     if (refocus) button.current?.focus({ preventScroll: true });
   }, []);
+  const opener = (
+    <button
+      aria-expanded={open}
+      aria-haspopup="menu"
+      aria-label={label}
+      className={className}
+      disabled={disabled}
+      onClick={() => setOpen(!open)}
+      ref={button}
+      type="button"
+    >
+      {trigger}
+    </button>
+  );
   return (
     <>
-      <button
-        aria-expanded={open}
-        aria-haspopup="menu"
-        aria-label={label}
-        className={className}
-        disabled={disabled}
-        onClick={() => setOpen(!open)}
-        ref={button}
-        title={typeof trigger === "string" ? undefined : label}
-        type="button"
-      >
-        {trigger}
-      </button>
+      {hint ? (
+        <Hint below text={label}>
+          {opener}
+        </Hint>
+      ) : (
+        opener
+      )}
       {open && button.current ? (
         <CloseMenu.Provider value={close}>
           <Popup

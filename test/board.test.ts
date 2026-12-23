@@ -234,14 +234,27 @@ describe("tasks", () => {
     const { as } = channel();
     const adam = await as("adam");
     const task = await adam.addTask({ title: "Ship it", priority: "high" });
+    const kept = await adam.addTask({ title: "Stays" });
+    await adam.editTask(task, { notes: "Soon" });
     await adam.deleteTask(task.id);
-    await vi.waitFor(() => expect(titles(adam)).toEqual([]));
+    await vi.waitFor(() => expect(titles(adam)).toEqual(["2 Stays"]));
+    const [gone, ...more] = await adam.deletedTasks();
+    expect([gone?.task.title, gone?.task.notes, gone?.by]).toEqual([
+      "Ship it",
+      "Soon",
+      "adam",
+    ]);
+    expect(more).toEqual([]);
+    await adam.deleteTask(kept.id);
     await adam.restoreTask(task.id);
+    expect((await adam.deletedTasks()).map((one) => one.task.id)).toEqual([
+      kept.id,
+    ]);
     await vi.waitFor(() => expect(titles(adam)).toEqual(["1 Ship it"]));
     expect(adam.snapshot().tasks[0]?.priority).toBe("high");
     expect(
       (await adam.history(task.id)).map((entry) => entry.task?.title),
-    ).toEqual(["Ship it", undefined, "Ship it"]);
+    ).toEqual(["Ship it", "Ship it", undefined, "Ship it"]);
   });
 
   test("over the relay's limit, opening and saving wait instead of failing", async () => {

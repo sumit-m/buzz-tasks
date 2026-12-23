@@ -22,6 +22,13 @@ export type HostUi = Readonly<{
     onClick?: () => void;
     disabled?: boolean;
     "aria-pressed"?: boolean;
+    /** Shown on hover. */
+    title?: string;
+  }>;
+  Tooltip: ComponentType<{
+    children: ReactNode;
+    content: ReactNode;
+    side?: "top" | "right" | "bottom";
   }>;
   Switch: ComponentType<{
     label: string;
@@ -79,6 +86,8 @@ export type HostUi = Readonly<{
     message: string;
     tone?: Tone;
     action?: { label: string; onClick(): void };
+    /** In milliseconds; the app's own is 4 s, 8 s with an action. */
+    duration?: number;
   }): unknown;
 }>;
 
@@ -119,7 +128,13 @@ export type PageSession = Session &
       send(
         channel: string,
         content: string,
-        mentions: readonly string[],
+        mentions?: readonly string[],
+      ): string;
+      reply(
+        channel: string,
+        root: string,
+        content: string,
+        mentions?: readonly string[],
       ): string;
     }>;
   }>;
@@ -134,6 +149,24 @@ export type UseSplit = (
 export type Relay = Readonly<{
   snapshot(): Readonly<{ status: string; session: PageSession }>;
   subscribe(listener: () => void): () => void;
+}>;
+/** The app's conversations. */
+export type Conversation = Readonly<{
+  ui: Readonly<{
+    Markdown: Markdown;
+    /** Absent while nothing provides it, as Channels does. */
+    Workspace?: ComponentType<{
+      /** Only the messages and the reply box. */
+      embedded: true;
+      id: string;
+      session: PageSession;
+      scope: string;
+      target: Readonly<{ channelId: string; threadId: string }>;
+      label: string;
+      /** Whom the reply box starts addressed to. */
+      composerDefault?: string | undefined;
+    }>;
+  }>;
 }>;
 export type Markdown = ComponentType<{
   content: string;

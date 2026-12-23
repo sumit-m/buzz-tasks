@@ -2,7 +2,14 @@ import { describe, expect, test } from "vitest";
 import { addDays, dayLabel, monthDays } from "../src/dates.ts";
 import { matches, NO_FILTERS, orderAt } from "../src/filters.ts";
 import { changesOf, type Names } from "../src/history.ts";
-import { assignedMessage, linkTo, messageTask, placeIn } from "../src/links.ts";
+import {
+  assignedMessage,
+  chatMessage,
+  linkTo,
+  messageTask,
+  placeIn,
+} from "../src/links.ts";
+import { type Due, overviewOf, percentOf } from "../src/overview.ts";
 import {
   blockedTasks,
   refOf,
@@ -34,7 +41,10 @@ describe("filters", () => {
   const open = task({ number: 7, title: "Release notes" });
   const show = (filters: object, search = "") =>
     [mine, open].filter((one) =>
-      matches(one, { ...NO_FILTERS, ...filters }, search),
+      matches(one, { ...NO_FILTERS, ...filters }, search, {
+        finished: false,
+        today: "2026-12-31",
+      }),
     );
   test("by who has it, nobody included", () => {
     expect(show({ assignees: ["me"] })).toEqual([mine]);
@@ -45,6 +55,60 @@ describe("filters", () => {
   test("a search finds numbers, titles and notes", () => {
     expect(show({}, "#7")).toEqual([open]);
     expect(show({}, "network login")).toEqual([mine]);
+  });
+});
+
+describe("the Overview", () => {
+  const today = "2026-12-31";
+  const of = (id: string, lane: string, fields: Partial<Task> = {}) =>
+    task({ id, lane, ...fields });
+  const all = [
+    of("late", "review", { due: "2026-12-30", assignees: ["me", "opus"] }),
+    of("now", "todo", { due: today, assignees: ["me"] }),
+    of("soon", "backlog", { due: "2027-01-07", labels: ["docs"] }),
+    of("later", "doing", { due: "2027-01-08" }),
+    of("first", "done", { due: "2026-12-01", finishedAt: 1 }),
+    of("last", "done", { finishedAt: 2, labels: ["docs"] }),
+    of("dropped", "canceled", { due: "2026-12-01", labels: ["docs"] }),
+    of("away", "todo", { due: "2026-12-01", archived: true }),
+  ];
+  const overview = overviewOf(all, DEFAULT_LANES, today);
+  test("counts neither archived nor canceled tasks", () => {
+    const { count, open, overdue } = overview;
+    expect([open, count("doing"), overdue, count("done")]).toEqual([
+      4, 2, 1, 2,
+    ]);
+    const docs = overview.progress(({ labels }) => labels.includes("docs"));
+    expect(docs).toEqual({ done: 1, total: 2 });
+    expect(percentOf({ done: 199, total: 200 })).toBe(99);
+    expect(percentOf({ done: 0, total: 0 })).toBe(0);
+  });
+  test("lists what is due by the day, and what was finished last first", () => {
+    const ids = (tasks: readonly Task[]) => tasks.map(({ id }) => id);
+    expect(ids(overview.dueSoon)).toEqual(["late", "now", "soon"]);
+    expect(ids(overview.finished)).toEqual(["last", "first"]);
+  });
+  test("counts a task of two for both", () => {
+    expect(Object.fromEntries(overview.loads)).toEqual({
+      me: { open: 2, doing: 1, overdue: 1 },
+      opus: { open: 1, doing: 1, overdue: 1 },
+      "": { open: 2, doing: 1, overdue: 0 },
+    });
+  });
+  test("its numbers and the due filter agree", () => {
+    const left = (dues: Due[]) =>
+      all
+        .filter((one) =>
+          matches(one, { ...NO_FILTERS, dues }, "", {
+            finished: ["done", "canceled"].includes(one.lane ?? ""),
+            today,
+          }),
+        )
+        .filter(({ archived }) => !archived)
+        .map(({ id }) => id);
+    expect(left(["overdue"])).toEqual(["late"]);
+    expect(left(["overdue", "week"])).toEqual(["late", "now", "soon"]);
+    expect(left(["none"])).toEqual(["last"]);
   });
 });
 
@@ -80,14 +144,21 @@ describe("links", () => {
     expect(placeIn(link.replace(CHANNEL, "x"))).toBeUndefined();
     expect(placeIn("https://example.org")).toBeUndefined();
   });
-  test("a message is a card when it's only a link, or tells of an assignment", () => {
+  test("a message is a card when it's only a link, starts a chat or tells of an assignment", () => {
     const place = { channel: CHANNEL, task: id };
-    expect(messageTask(link)).toEqual({ task: place, assigned: false });
+    expect(messageTask(link)).toEqual({ task: place, told: [] });
+    expect(messageTask(chatMessage(task({}), CHANNEL))).toEqual({
+      task: place,
+      told: [],
+    });
     const told = assignedMessage(["Ana Lee", "opus"], task({}), CHANNEL);
     expect(told).toContain(
       "@Ana Lee @opus I assigned you #12: Login times out",
     );
-    expect(messageTask(told)).toEqual({ task: place, assigned: true });
+    expect(messageTask(told)).toEqual({
+      task: place,
+      told: ["Ana Lee", "opus"],
+    });
     expect(messageTask(`Look at ${link} please`)).toBeUndefined();
     expect(messageTask("@opus I assigned you #12: x\nhello")).toBeUndefined();
   });

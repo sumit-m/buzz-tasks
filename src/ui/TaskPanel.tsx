@@ -5,6 +5,7 @@ import { changesOf, RELATED, refName } from "../history.ts";
 import { addressOf, relationsOf, unlinked } from "../relations.ts";
 import { laneFor } from "../settings.ts";
 import type { Task, TaskFields } from "../task.ts";
+import { Chat } from "./Chat.tsx";
 import {
   Icon,
   KIND_NAME,
@@ -186,7 +187,8 @@ function Text({
 
 /** Shown as the app shows a message; a press on it edits the text. */
 function Notes({ task }: { task: Task }) {
-  const { Markdown, session } = usePage();
+  const { conversation, session } = usePage();
+  const { Markdown } = conversation.ui;
   const [editing, setEditing] = React.useState(false);
   const may = useMayEdit(task);
   if (!may)
@@ -272,7 +274,8 @@ function Line({
 }
 
 function Links({ onAdd, task }: { onAdd(): void; task: Task }) {
-  const { Markdown, openTask, session, state } = usePage();
+  const { conversation, openTask, session, state } = usePage();
+  const { Markdown } = conversation.ui;
   const { edit } = useChanges();
   const names = useNames();
   const may = useMayEdit(task);
@@ -295,7 +298,6 @@ function Links({ onAdd, task }: { onAdd(): void; task: Task }) {
           aria-label={`Remove link: ${kind} ${text}`}
           className="cht-small-tool"
           onClick={remove}
-          title="Remove link"
           type="button"
         >
           <Icon name="x" size={14} />
@@ -311,7 +313,6 @@ function Links({ onAdd, task }: { onAdd(): void; task: Task }) {
             aria-label="Add link"
             className="cht-small-tool"
             onClick={onAdd}
-            title="Add link"
             type="button"
           >
             <Icon name="plus" size={14} />
@@ -474,11 +475,7 @@ function Details({ onAddLink, task }: { onAddLink(): void; task: Task }) {
         ) : null}
       </Field>
       <Field name="Module" task={task}>
-        {module ? (
-          <span className="cht-cut" title={module.description || undefined}>
-            {module.name}
-          </span>
-        ) : null}
+        {module ? <span className="cht-cut">{module.name}</span> : null}
       </Field>
       <Links onAdd={onAddLink} task={task} />
       <Line
@@ -569,7 +566,6 @@ function History({ task }: { task: Task }) {
                         aria-label={`Restore this value: ${text}`}
                         className="cht-small-tool"
                         onClick={() => void putBack(then, field)}
-                        title="Restore this value"
                         type="button"
                       >
                         <Icon name="restore" size={14} />
@@ -590,6 +586,7 @@ function History({ task }: { task: Task }) {
 
 const TABS = [
   { icon: "details", name: "Details" },
+  { icon: "chat", name: "Chat" },
   { icon: "history", name: "History" },
 ] as const;
 
@@ -649,7 +646,6 @@ export function TaskPanel({
             aria-label="Close task"
             className="cht-tool"
             onClick={close}
-            title="Close"
             type="button"
           >
             <Icon name="x" />
@@ -659,6 +655,8 @@ export function TaskPanel({
       <div className="cht-panel-body">
         {tab === "Details" ? (
           <Details onAddLink={() => onAsk("link", task)} task={task} />
+        ) : tab === "Chat" ? (
+          <Chat task={task} />
         ) : (
           <History task={task} />
         )}
