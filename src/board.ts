@@ -43,6 +43,7 @@ import {
   type Module,
   moduleOf,
   named,
+  nameOf,
   nextColor,
   permissionsOf,
   STATUS_OF,
@@ -86,6 +87,7 @@ export type BoardState = Readonly<{
   archived: boolean;
 }>;
 
+type ModuleFields = Partial<Omit<Module, "id">>;
 export type EditResult =
   | Readonly<{ status: "saved"; task: Task }>
   /** Someone else set these fields meanwhile; `task` is theirs. */
@@ -97,6 +99,11 @@ const ATTEMPTS = 8;
 /** Derived ids asked for at once; the relay takes at most 256 values. */
 const NUMBERS_AT_ONCE = 200;
 const SAVE_MS = 20_000;
+/** How many seconds to wait for a relay over its limit: loading can take its
+ * time, a person who saved can't be left wondering. */
+const READ_WAIT = 90;
+const SAVE_WAIT = 10;
+const RETRY_MS = 10_000;
 /** The most the app reads at once. */
 const READ_LIMIT = 500;
 
@@ -136,12 +143,11 @@ export function openBoard(
     ...more,
   });
   async function read(query: object): Promise<readonly RelayEvent[]> {
-    const signal = deadline();
     for (;;) {
       try {
-        return await port.read({ ...query }, signal);
+        return await port.read({ ...query }, deadline());
       } catch (reason) {
-        await busy(messageOf(reason), signal, reason);
+        await waitOut(messageOf(reason), closed.signal, READ_WAIT, reason);
       }
     }
   }
@@ -250,24 +256,30 @@ export function openBoard(
   const byName = (a: { name: string }, b: { name: string }) =>
     a.name.localeCompare(b.name);
 
-  let refreshing = false;
+  /** Tasks as last read, and what this device is changing on them, which
+   * shows before it is saved. */
+  let known: readonly Task[] = [];
+  const pending = new Map<string, Partial<TaskFields>>();
+  const shown = () =>
+    ordered(known.map((task) => ({ ...task, ...pending.get(task.id) })));
+
+  let running: Promise<void> | undefined;
   let again = false;
-  async function refresh() {
-    if (refreshing) {
-      again = true;
-      return;
-    }
-    refreshing = true;
-    try {
-      do {
-        again = false;
-        await show();
-      } while (again && !closed.signal.aborted);
-    } catch (reason) {
-      set({ status: "error", error: messageOf(reason) });
-    } finally {
-      refreshing = false;
-    }
+  function refresh(): Promise<void> {
+    again = true;
+    running ??= (async () => {
+      try {
+        while (again && !closed.signal.aborted) {
+          again = false;
+          await show();
+        }
+      } catch (reason) {
+        set({ status: "error", error: messageOf(reason) });
+      } finally {
+        running = undefined;
+      }
+    })();
+    return running;
   }
   async function show() {
     const sets = views.map((view) => view.snapshot());
@@ -301,12 +313,13 @@ export function openBoard(
       [...current.values()]
         .filter((event) => tag(event, "type") === type)
         .flatMap((event) => parse(event) ?? []);
+    known = of(TYPE.task, taskOf);
     set({
       status: "ready",
       error: undefined,
       permissions,
       lanes,
-      tasks: ordered(of(TYPE.task, taskOf)),
+      tasks: shown(),
       labels: of(TYPE.label, labelOf).sort(byName),
       modules: of(TYPE.module, moduleOf).sort(byName),
     });
@@ -351,7 +364,9 @@ export function openBoard(
       archived: !!about && tag(about, "archived") === "true",
     });
   }
+  let retrying: ReturnType<typeof setTimeout> | undefined;
   async function start() {
+    clearTimeout(retrying);
     try {
       await readChannel();
       if (closed.signal.aborted) return;
@@ -359,6 +374,8 @@ export function openBoard(
       else open(false);
     } catch (reason) {
       set({ status: "error", error: messageOf(reason) });
+      clearTimeout(retrying);
+      if (!closed.signal.aborted) retrying = setTimeout(start, RETRY_MS);
     }
   }
   const stopChannel = port.onChannelChange(() => void start());
@@ -376,9 +393,10 @@ export function openBoard(
     const signal = deadline();
     let outcome = await port.save(template, signal);
     while (outcome.refusal === "busy") {
-      await busy(
+      await waitOut(
         outcome.message ?? "",
         signal,
+        SAVE_WAIT,
         new Error("Too many changes at once. Try again in a few seconds."),
       );
       outcome = await port.save(template, signal);
@@ -478,13 +496,41 @@ export function openBoard(
     throw lost();
   }
 
-  /** Saves `changes` to `base` as it was shown. When someone saved meanwhile,
-   * only the changed fields go on top of theirs. */
+  const queues = new Map<string, Promise<void>>();
+  /** Shows `changes` to `base` at once and saves them after this device's
+   * earlier ones to the same task. */
   async function editTask(
     base: Task,
     changes: Partial<TaskFields>,
   ): Promise<EditResult> {
     check("editTasks");
+    const { id } = base;
+    const { lane } = changes;
+    const wanted =
+      lane && changes.order === undefined && lane !== base.lane
+        ? { ...changes, order: endOf(lane) }
+        : changes;
+    pending.set(id, { ...pending.get(id), ...wanted });
+    set({ tasks: shown() });
+    const saving = (queues.get(id) ?? Promise.resolve()).then(() =>
+      saveEdit(base, wanted),
+    );
+    const settled: Promise<void> = saving.then(refresh, refresh).then(() => {
+      if (queues.get(id) !== settled) return;
+      queues.delete(id);
+      pending.delete(id);
+      set({ tasks: shown() });
+    });
+    queues.set(id, settled);
+    return saving;
+  }
+
+  /** Saves `changes` to `base` as it was shown. When someone saved meanwhile,
+   * only the changed fields go on top of theirs. */
+  async function saveEdit(
+    base: Task,
+    changes: Partial<TaskFields>,
+  ): Promise<EditResult> {
     let clash: EditResult | undefined;
     const event = await change(base.id, (head) => {
       const task = head && !isDeletion(head) ? taskOf(head) : undefined;
@@ -498,7 +544,6 @@ export function openBoard(
       }
       const next = { ...task, ...rebased.changes };
       const lane = laneFor(state.lanes, next);
-      const moved = lane.id !== laneFor(state.lanes, task).id;
       const status = STATUS_OF[lane.type];
       const finished = status === "done" || status === "canceled";
       const at = now();
@@ -509,10 +554,6 @@ export function openBoard(
           {
             ...next,
             lane: lane.id,
-            order:
-              moved && changes.order === undefined
-                ? endOf(lane.id)
-                : next.order,
             status,
             finishedAt: finished
               ? status === task.status
@@ -622,7 +663,11 @@ export function openBoard(
     const existing = collection(type).find((other) =>
       sameName(other.name, name),
     );
-    if (existing) return existing.id;
+    if (existing) {
+      if ("archived" in existing && existing.archived)
+        await editNamed(type, existing.id, { archived: false });
+      return existing.id;
+    }
     const key = name.toLowerCase();
     for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
       // The name's own id, so that two people adding it at once make one; the
@@ -638,14 +683,14 @@ export function openBoard(
       if (event) return id;
       const head = await readHead(id);
       if (!head || isDeletion(head)) continue;
-      if (sameName(moduleOf(head)?.name ?? "", name)) return id;
+      if (sameName(nameOf(head) ?? "", name)) return id;
     }
     throw lost();
   }
   async function editNamed(
     type: typeof TYPE.label | typeof TYPE.module,
     id: string,
-    fields: { name?: string; color?: Color },
+    fields: { color?: Color } & ModuleFields,
   ): Promise<void> {
     check("editLabels");
     const name = fields.name === undefined ? undefined : named(fields.name);
@@ -677,6 +722,7 @@ export function openBoard(
     },
     close() {
       closed.abort();
+      clearTimeout(retrying);
       stopViews();
       stopChannel();
       listeners.clear();
@@ -699,8 +745,8 @@ export function openBoard(
     addModule: (name: string) => addNamed(TYPE.module, name, {}),
     editLabel: (id: string, fields: { name?: string; color?: Color }) =>
       editNamed(TYPE.label, id, fields),
-    editModule: (id: string, name: string) =>
-      editNamed(TYPE.module, id, { name }),
+    editModule: (id: string, fields: ModuleFields) =>
+      editNamed(TYPE.module, id, fields),
     /** Tasks keep a deleted label or module's id, and show nothing for it. */
     deleteLabel: async (id: string) => {
       check("deleteLabels");
@@ -713,11 +759,19 @@ export function openBoard(
   };
 }
 
-/** Waits as long as a relay over its limit asks for; throws `otherwise` when
- * that isn't what `message` says, or `signal` ends first. */
-async function busy(message: string, signal: AbortSignal, otherwise: unknown) {
-  if (!/rate-limited/.test(message)) throw otherwise;
-  const seconds = Number(/retry in (\d+)s/.exec(message)?.[1] ?? 2);
+/** Waits as long as a relay over its limit, or the app pausing for it, asks
+ * for; throws `otherwise` when that isn't what `message` says, when it is over
+ * `most` seconds, or when `signal` ends first. */
+async function waitOut(
+  message: string,
+  signal: AbortSignal,
+  most: number,
+  otherwise: unknown,
+) {
+  const asked = /retry in (\d+)s/.exec(message)?.[1];
+  if (!asked && !/rate-limited/.test(message)) throw otherwise;
+  const seconds = Number(asked ?? 2);
+  if (seconds > most) throw otherwise;
   // Those told the same moment don't all come back at it.
   const until = (seconds + Math.random()) * 1000;
   await new Promise<void>((done) => {

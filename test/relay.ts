@@ -13,7 +13,9 @@ import type { Role } from "../src/roles.ts";
 export const CHANNEL = "9b353519-f4fe-4757-aef4-bec6cc0ae54c";
 
 type Filter = Readonly<Record<string, unknown>>;
+/** The relay's words, and the app's own while it pauses for it. */
 const OVER_LIMIT = "rate-limited: quota exceeded; retry in 0s";
+const PAUSED = "Relay requests paused; retry in 0s";
 
 export function fakeRelay(owner = "olive") {
   const log: RelayEvent[] = [];
@@ -53,7 +55,7 @@ export function fakeRelay(owner = "olive") {
     );
 
   function read(filter: Filter): RelayEvent[] {
-    if (over-- > 0) throw new Error(OVER_LIMIT);
+    if (over-- > 0) throw new Error(over % 2 ? OVER_LIMIT : PAUSED);
     const limit = filter.limit as number;
     if (!(limit >= 1 && limit <= 500))
       throw new Error("Relay read limit must be between 1 and 500");

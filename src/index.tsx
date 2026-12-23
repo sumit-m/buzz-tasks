@@ -1,106 +1,176 @@
-/** The plugin: a button in each channel's header opens its tasks in a tab. For
- * now a bare list, to try the records with. */
+/** The plugin: a button in each channel's header opens its tasks in a tab,
+ * which can be moved to the centre, and chats show tasks as cards. */
 import * as React from "react";
-import { type Board, openBoard } from "./board.ts";
-import { portOf, type Session } from "./host.ts";
-import { laneFor } from "./settings.ts";
+import { createBoards } from "./boards.ts";
+import { channelOfTab, PAGE, type Place, placeOf, tabOf } from "./links.ts";
+import { chatParts } from "./ui/cards.tsx";
+import type { HostUi, Markdown, Relay, UseSplit } from "./ui/host.ts";
+import { Icon } from "./ui/icons.tsx";
+import { Styled } from "./ui/page.tsx";
+import { type Services, Tasks, useConnection } from "./ui/Tasks.tsx";
 
-type Relay = Readonly<{
-  snapshot(): Readonly<{ status: string; session: Session }>;
-  subscribe(listener: () => void): () => void;
-}>;
 type Launcher = Readonly<{
   context: Readonly<{ channelId: string }>;
-  pressed: boolean;
-  toggle(target: string): void;
+  open(target: string): boolean;
 }>;
 type PanelProps = Readonly<{
-  channelContext?: Readonly<{ channelId: string }>;
+  /** The conversation it was opened from. */
+  context?: Readonly<{ channelId: string }>;
+  target: string;
+}>;
+/** A link names its place in `params`, a page visit in `route`. */
+type PageNavigation = Readonly<{
+  target: Readonly<{
+    params?: unknown;
+    route?: Readonly<{ params?: unknown }>;
+  }>;
+}>;
+type ConversationFocus = Readonly<{
+  snapshot(): Readonly<{ channelId: string }> | undefined;
 }>;
 type Context = Readonly<{
   relay: Relay;
-  panels: Readonly<{ register(panel: object): void }>;
+  panels: Readonly<{
+    ui: Readonly<{ useSplit: UseSplit }>;
+    register(panel: object): void;
+    requestOpen(
+      request: Readonly<{ target: string; channelId: string }>,
+    ): boolean;
+    useTabTitle?(label: string, icon?: React.ReactNode): void;
+  }>;
+  pages: Readonly<{ register(page: object): void }>;
+  conversation: Readonly<{
+    ui: Readonly<{ Markdown: Markdown }>;
+    registerMessage(renderer: object): void;
+    registerLink(renderer: object): void;
+    registerLinkPreview(renderer: object): void;
+  }>;
+  reflect: Readonly<{
+    get(name: "ui"): HostUi | undefined;
+    get(name: "conversationFocus"): ConversationFocus | undefined;
+  }>;
+  effect(start: () => () => void): void;
 }>;
 
-const TARGET = "sumit-m.buzz-tasks:";
+export function apply(ctx: Context) {
+  const { conversation, pages, panels, relay } = ctx;
+  const ui = ctx.reflect.get("ui");
+  if (!ui) throw new Error("Update Buzz to use Channel Tasks.");
+  const boards = createBoards();
+  ctx.effect(() => () => boards.close());
+  const services: Services = {
+    boards,
+    follow(place: Required<Place>) {
+      boards.show(place);
+      const { channel } = place;
+      const beside = ctx.reflect.get("conversationFocus")?.snapshot();
+      return panels.requestOpen({
+        target: tabOf(channel),
+        channelId: beside?.channelId ?? channel,
+      });
+    },
+    relay,
+    ui,
+    useSplit: panels.ui.useSplit,
+    Markdown: conversation.ui.Markdown,
+  };
+  const icon = <Icon name="task" />;
 
-export function apply({ panels, relay }: Context) {
   panels.register({
     id: "tasks",
     title: "Tasks",
-    matches: (target: string) => target.startsWith(TARGET),
+    // Kept open, and opened by its address, the tab can go to the centre.
+    keepOpen: true,
     channelPlacement: "tab",
-    channelLauncher: ({ context, pressed, toggle }: Launcher) => (
-      <button
-        aria-pressed={pressed}
-        onClick={() => toggle(TARGET + context.channelId)}
-        type="button"
-      >
-        Tasks
-      </button>
+    tabIcon: () => icon,
+    matches: (target: string) => !!channelOfTab(target),
+    channelLauncher: ({ context, open }: Launcher) => (
+      <OpenTasks
+        channel={context.channelId}
+        open={open}
+        relay={relay}
+        ui={ui}
+      />
     ),
-    component: ({ channelContext }: PanelProps) => {
-      const { session, status } = React.useSyncExternalStore(
-        relay.subscribe,
-        relay.snapshot,
-      );
-      const channel = channelContext?.channelId;
-      const [board, setBoard] = React.useState<Board>();
-      React.useEffect(() => {
-        if (!channel || status !== "ready") return;
-        const opened = openBoard(portOf(session, channel));
-        setBoard(opened);
-        return () => {
-          setBoard(undefined);
-          opened.close();
-        };
-      }, [channel, session, status]);
-      return board ? <Tasks board={board} /> : null;
+    component: function TasksTab({ context, target }: PanelProps) {
+      const session = useConnection(relay);
+      const channel = channelOfTab(target);
+      // Beside another conversation, a tab says whose tasks it has.
+      const elsewhere = !!context && context.channelId !== channel;
+      const name =
+        elsewhere && channel && session?.channels.get?.(channel)?.name;
+      panels.useTabTitle?.(name ? `Tasks · ${name}` : "Tasks", icon);
+      return channel ? <Tasks channel={channel} services={services} /> : null;
     },
   });
+  // Where a link opens when no conversation is there to open it beside.
+  pages.register({
+    id: PAGE,
+    title: "Tasks",
+    layout: "workspace",
+    searchable: false,
+    route: { version: 1, validate: (params: unknown) => !!placeOf(params) },
+    component: function TasksPage({
+      navigation,
+    }: {
+      navigation?: PageNavigation;
+    }) {
+      const target = navigation?.target;
+      const params = target?.params ?? target?.route?.params;
+      const place = React.useMemo(() => placeOf(params), [params]);
+      React.useEffect(() => {
+        if (place?.task) boards.show(place);
+      }, [place]);
+      return place ? (
+        <Tasks channel={place.channel} services={services} />
+      ) : (
+        <Styled className="cht-root cht-center">
+          <p>Open a channel's tasks from its header.</p>
+        </Styled>
+      );
+    },
+  });
+  const chat = chatParts(services);
+  conversation.registerMessage(chat.message);
+  conversation.registerLink(chat.link);
+  conversation.registerLinkPreview(chat.preview);
 }
 
-function Tasks({ board }: { board: Board }) {
-  const state = React.useSyncExternalStore(board.subscribe, board.snapshot);
-  const [title, setTitle] = React.useState("");
-  const [error, setError] = React.useState("");
-  if (state.status !== "ready") return <p>{state.error ?? "Loading tasks…"}</p>;
-  const add = (event: React.FormEvent) => {
-    event.preventDefault();
-    setTitle("");
-    setError("");
-    board.addTask({ title }).catch((reason: Error) => {
-      setTitle((typed) => typed || title);
-      setError(reason.message);
-    });
-  };
+const noChannels = () => () => {};
+const WITH_TASKS = new Set(["stream", "forum"]);
+
+/** Not in direct messages, nor in archived channels, where the app opens no
+ * tabs. */
+function OpenTasks({
+  channel,
+  open,
+  relay,
+  ui,
+}: {
+  channel: string;
+  open(target: string): boolean;
+  relay: Relay;
+  ui: HostUi;
+}) {
+  const session = useConnection(relay);
+  // The app makes a new object each time a channel is read, so only a yes or
+  // no is kept.
+  const offered = React.useSyncExternalStore(
+    session?.channels.subscribeList ?? noChannels,
+    () => {
+      const about = session?.channels.get?.(channel);
+      return (
+        !!about && !about.archived && WITH_TASKS.has(about.channelType ?? "")
+      );
+    },
+  );
+  if (!offered) return null;
   return (
-    <div style={{ overflow: "auto", padding: "var(--space-panel-inset)" }}>
-      {board.can("addTasks") ? (
-        <form onSubmit={add}>
-          <input
-            aria-label="New task"
-            onChange={(event) => setTitle(event.target.value)}
-            placeholder="New task"
-            value={title}
-          />
-        </form>
-      ) : null}
-      {error ? <p role="alert">{error}</p> : null}
-      {state.lanes.lanes.map((lane) => (
-        <section aria-label={lane.name} key={lane.id}>
-          <h3>{lane.name}</h3>
-          <ul>
-            {state.tasks
-              .filter((task) => laneFor(state.lanes, task).id === lane.id)
-              .map((task) => (
-                <li key={task.id}>
-                  #{task.number} {task.title}
-                </li>
-              ))}
-          </ul>
-        </section>
-      ))}
-    </div>
+    <ui.IconButton
+      aria-label="Tasks"
+      icon={<Icon name="task" />}
+      onClick={() => open(tabOf(channel))}
+      size="sm"
+    />
   );
 }

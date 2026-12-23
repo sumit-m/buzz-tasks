@@ -49,7 +49,7 @@ const ANSWER_MS = 8_000;
 /** The relay's own words for a refusal; without any, it may have been saved. */
 export function refusalOf(reason: string): Refusal {
   if (/^conflict:/.test(reason)) return "conflict";
-  if (/^rate-limited:/.test(reason)) return "busy";
+  if (/^rate-limited:|retry in \d+s/.test(reason)) return "busy";
   if (/^(restricted|forbidden|auth-required|blocked):/.test(reason))
     return "denied";
   if (/^invalid:/.test(reason)) return "invalid";

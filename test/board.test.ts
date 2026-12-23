@@ -97,6 +97,36 @@ describe("tasks", () => {
     });
   });
 
+  test("two people's links both stay, and one taken away goes", async () => {
+    const { as, relay } = channel();
+    const [mia, max] = await Promise.all([as("mia"), as("max")]);
+    const task = await mia.addTask({
+      title: "Ship it",
+      refs: [{ key: "url:https://example.org/a" }],
+    });
+    relay.beforeSave = () =>
+      max.editTask(task, {
+        refs: [...task.refs, { key: "url:https://example.org/b" }],
+        links: [{ kind: "relates", task: "other" }],
+      });
+    const result = await mia.editTask(task, {
+      refs: [{ key: "url:https://example.org/c" }],
+    });
+    expect(result).toMatchObject({
+      status: "saved",
+      task: {
+        refs: [
+          { key: "url:https://example.org/b" },
+          { key: "url:https://example.org/c" },
+        ],
+        links: [{ kind: "relates", task: "other" }],
+      },
+    });
+    expect(
+      result.task.head.tags.filter(([name]) => name === "ref"),
+    ).toHaveLength(2);
+  });
+
   test("two different titles are left for the person to settle", async () => {
     const { as, relay } = channel();
     const [mia, max] = await Promise.all([as("mia"), as("max")]);
@@ -156,6 +186,31 @@ describe("tasks", () => {
     expect(saved.tags.filter(([name]) => name === "ext")).toHaveLength(2);
   });
 
+  test("changes show at once, are saved in turn, and go when refused", async () => {
+    const { as, relay } = channel();
+    const mia = await as("mia");
+    const shown = () => mia.snapshot().tasks[0] as Task;
+    await mia.addTask({ title: "Ship it" });
+    const first = mia.editTask(shown(), { priority: "high" });
+    expect(shown().priority).toBe("high");
+    const second = mia.editTask(shown(), { priority: "low", notes: "Soon" });
+    expect(shown()).toMatchObject({ priority: "low", notes: "Soon" });
+    expect(
+      (await Promise.all([first, second])).map(({ status }) => status),
+    ).toEqual(["saved", "saved"]);
+    const head = relay.head(shown().id) as RelayEvent;
+    expect(contentOf(head)).toMatchObject({
+      notes: "Soon",
+      ext: { [PLUGIN_ID]: { priority: "low" } },
+    });
+    relay.setRole("mia", "guest");
+    const refused = mia
+      .editTask(shown(), { priority: "urgent" })
+      .catch(() => "refused");
+    expect(await refused).toBe("refused");
+    await vi.waitFor(() => expect(shown().priority).toBe("low"));
+  });
+
   test("moving to another lane sets the official status and when it finished", async () => {
     const { as, relay } = channel();
     const mia = await as("mia");
@@ -191,7 +246,7 @@ describe("tasks", () => {
 
   test("over the relay's limit, opening and saving wait instead of failing", async () => {
     const { as, relay } = channel();
-    relay.overLimit = 1;
+    relay.overLimit = 2;
     const board = openBoard(relay.port("mia"));
     open.push(board);
     await vi.waitFor(
@@ -419,11 +474,21 @@ describe("labels and modules", () => {
     const { as } = channel();
     const adam = await as("adam");
     const docs = await adam.addModule("Docs");
-    await adam.editModule(docs, "Guides");
+    await adam.editModule(docs, { name: "Guides" });
     const again = await adam.addModule("Docs");
     expect(again).not.toBe(docs);
     await adam.deleteModule(again);
     await vi.waitFor(() => expect(adam.snapshot().modules).toHaveLength(1));
     expect(await adam.addModule("Docs")).not.toBe(again);
+    await adam.editModule(docs, { archived: true, description: "How to" });
+    expect(await adam.addModule("Guides")).toBe(docs);
+    await vi.waitFor(() =>
+      expect(adam.snapshot().modules).toContainEqual({
+        id: docs,
+        name: "Guides",
+        description: "How to",
+        archived: false,
+      }),
+    );
   });
 });

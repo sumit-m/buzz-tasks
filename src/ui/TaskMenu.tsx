@@ -1,0 +1,174 @@
+/** What can be done with a task: its panel's menu and a right click. */
+import * as React from "react";
+import { linkTo } from "../links.ts";
+import { laneFor } from "../settings.ts";
+import type { Task } from "../task.ts";
+import {
+  AssignChoices,
+  DueChoices,
+  KindChoices,
+  LabelChoices,
+  LaneChoices,
+  ModuleChoices,
+  PriorityChoices,
+} from "./choices.tsx";
+import { useChanges, usePage } from "./page.tsx";
+import { MenuItem, MenuLine } from "./popover.tsx";
+
+const FIELDS = [
+  "Lane",
+  "Assigned to",
+  "Priority",
+  "Type",
+  "Labels",
+  "Module",
+  "Due date",
+] as const;
+type Field = (typeof FIELDS)[number];
+
+export function FieldChoices({ field, task }: { field: Field; task: Task }) {
+  const { state } = usePage();
+  const { edit } = useChanges();
+  switch (field) {
+    case "Lane":
+      return (
+        <LaneChoices
+          onChange={(lane) => void edit(task, { lane })}
+          value={laneFor(state.lanes, task).id}
+        />
+      );
+    case "Assigned to":
+      return <AssignChoices task={task} />;
+    case "Priority":
+      return (
+        <PriorityChoices
+          onChoose={(priority) => void edit(task, { priority })}
+          value={[task.priority]}
+        />
+      );
+    case "Type":
+      return (
+        <KindChoices
+          onChoose={(kind) => void edit(task, { kind })}
+          value={[task.kind]}
+        />
+      );
+    case "Labels":
+      return (
+        <LabelChoices
+          onChange={(labels) => void edit(task, { labels })}
+          value={task.labels}
+        />
+      );
+    case "Module":
+      return (
+        <ModuleChoices
+          onChange={([module]) => void edit(task, { module })}
+          value={task.module ? [task.module] : []}
+        />
+      );
+    case "Due date":
+      return (
+        <DueChoices
+          onChange={(due) => void edit(task, { due })}
+          value={task.due}
+        />
+      );
+  }
+}
+
+/** Opens the dialog, or the field, for something to do with a task. */
+export type Ask = (what: "delete" | "link" | "rename", task: Task) => void;
+
+/** What the panel has no control for; the rest is beside it. */
+export function TaskActions({ onAsk, task }: { onAsk: Ask; task: Task }) {
+  const { board } = usePage();
+  const { archive, copy } = useChanges();
+  const mayArchive = board.can("editTasks") && !task.newer;
+  const mayDelete = board.can("deleteTasks");
+  return (
+    <>
+      {task.number ? (
+        <>
+          <MenuItem
+            icon="copy"
+            onSelect={() =>
+              void copy(`#${task.number}`, `#${task.number} copied.`)
+            }
+          >
+            Copy ID
+          </MenuItem>
+          {mayArchive || mayDelete ? <MenuLine /> : null}
+        </>
+      ) : null}
+      {mayArchive ? (
+        <MenuItem
+          icon={task.archived ? "restore" : "archive"}
+          onSelect={() => void archive(task, !task.archived)}
+        >
+          {task.archived ? "Restore" : "Archive"}
+        </MenuItem>
+      ) : null}
+      {mayDelete ? (
+        <MenuItem
+          icon="trash"
+          onSelect={() => onAsk("delete", task)}
+          tone="danger"
+        >
+          Delete task…
+        </MenuItem>
+      ) : null}
+    </>
+  );
+}
+
+/** A right click's: also what the panel would have, as it may be closed. */
+export function TaskMenu({ onAsk, task }: { onAsk: Ask; task: Task }) {
+  const { board, channel, openTask } = usePage();
+  const { copy } = useChanges();
+  const [field, setField] = React.useState<Field>();
+  if (field)
+    return (
+      <>
+        <MenuItem icon="back" keepOpen onSelect={() => setField(undefined)}>
+          {field}
+        </MenuItem>
+        <MenuLine />
+        <FieldChoices field={field} task={task} />
+      </>
+    );
+  const mayEdit = board.can("editTasks") && !task.newer;
+  return (
+    <>
+      <MenuItem icon="task" onSelect={() => openTask(task.id)}>
+        Open
+      </MenuItem>
+      {mayEdit ? (
+        <>
+          <MenuItem icon="pencil" onSelect={() => onAsk("rename", task)}>
+            Rename
+          </MenuItem>
+          <MenuItem icon="plus" onSelect={() => onAsk("link", task)}>
+            Add link…
+          </MenuItem>
+          <MenuLine />
+          {FIELDS.map((name) => (
+            <MenuItem key={name} more onSelect={() => setField(name)}>
+              {name}
+            </MenuItem>
+          ))}
+        </>
+      ) : null}
+      <MenuLine />
+      <MenuItem
+        icon="link"
+        onSelect={() =>
+          void copy(linkTo({ channel, task: task.id }), "Link copied.")
+        }
+      >
+        Copy link
+      </MenuItem>
+      <TaskActions onAsk={onAsk} task={task} />
+    </>
+  );
+}

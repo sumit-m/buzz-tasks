@@ -1,0 +1,1385 @@
+/* Colours of our own in the app's light and dark; the rest follows its theme. */
+.cht {
+  --cht-blue: light-dark(#2f74e6, #61afef);
+  --cht-green: light-dark(#3f9142, #98c379);
+  --cht-yellow: light-dark(#b88600, #e5c07b);
+  --cht-red: light-dark(#d93a3f, #e06c75);
+  --cht-teal: light-dark(#0b8f94, #4fbdba);
+  --cht-purple: light-dark(#9b3fc0, #c678dd);
+  --cht-orange: light-dark(#d2691e, #e0905a);
+  --cht-pink: light-dark(#d6388f, #f17fb5);
+  --cht-indigo: light-dark(#5a50d8, #8b93f8);
+  --cht-gray: light-dark(#7b7e87, #9198a4);
+  --cht-accent: var(--affordance-accent-prominent, #527ff3);
+  --cht-panel: var(--surface-panel, Canvas);
+  --cht-line: color-mix(in srgb, var(--text-standard) 13%, transparent);
+  --cht-hover: color-mix(in srgb, var(--text-standard) 8%, transparent);
+  --cht-lane: light-dark(
+    #f1f1f1,
+    color-mix(in srgb, black 16%, var(--cht-panel))
+  );
+  --cht-card: light-dark(
+    #fff,
+    color-mix(in srgb, var(--text-standard) 6%, var(--cht-panel))
+  );
+  --cht-fill: var(--interaction-fill, var(--cht-hover));
+  --cht-fill-hover: var(--interaction-hover, var(--cht-line));
+  --cht-radius: var(--radius-control, 0.625rem);
+  --cht-menu: light-dark(
+    #fff,
+    color-mix(in srgb, var(--text-standard) 9%, var(--cht-panel))
+  );
+  color: var(--text-standard);
+  font-size: 0.875rem;
+}
+.cht * {
+  box-sizing: border-box;
+}
+.cht [data-color="blue"] {
+  --tint: var(--cht-blue);
+}
+.cht [data-color="green"] {
+  --tint: var(--cht-green);
+}
+.cht [data-color="yellow"] {
+  --tint: var(--cht-yellow);
+}
+.cht [data-color="red"] {
+  --tint: var(--cht-red);
+}
+.cht [data-color="teal"] {
+  --tint: var(--cht-teal);
+}
+.cht [data-color="purple"] {
+  --tint: var(--cht-purple);
+}
+.cht [data-color="orange"] {
+  --tint: var(--cht-orange);
+}
+.cht [data-color="pink"] {
+  --tint: var(--cht-pink);
+}
+.cht [data-color="indigo"] {
+  --tint: var(--cht-indigo);
+}
+.cht [data-color="gray"] {
+  --tint: var(--cht-gray);
+}
+
+/* Our own buttons; the app's have their own look. */
+.cht button[class^="cht-"],
+.cht-item button,
+.cht-layouts button,
+.cht-tabs button,
+.cht-days button,
+.cht-colors button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.cht :focus-visible {
+  outline: 2px solid var(--cht-accent);
+  outline-offset: 1px;
+}
+.cht .cht-icon {
+  display: block;
+  flex: none;
+}
+.cht-cut {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cht-space {
+  flex: 1;
+}
+.cht-hint {
+  margin: 0.5rem 0 0;
+  color: var(--text-metadata);
+  font-size: 0.8125rem;
+  line-height: 1.1875rem;
+}
+.cht-none {
+  color: var(--text-metadata);
+}
+
+/* The tab. */
+.cht-root {
+  display: flex;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+.cht-center {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  padding: 1.5rem;
+  color: var(--text-metadata);
+  text-align: center;
+}
+.cht-center p {
+  margin: 0;
+}
+.cht-pages {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.cht-work {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.cht-head,
+.cht-row {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.5rem 0.75rem;
+}
+.cht-head {
+  flex-wrap: nowrap;
+  align-items: start;
+}
+/* More of them than fit beside the tools go to a row of their own. */
+.cht-filters {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+  margin: 0;
+  /* As tall as the tools with one row of them. */
+  padding: 0.125rem 0;
+  border: 0;
+  container: cht-filters / inline-size;
+}
+.cht-filters[data-closed] {
+  display: none;
+}
+.cht-filters[data-slides] {
+  clip-path: inset(-0.25rem);
+  transition:
+    display 180ms allow-discrete,
+    clip-path 180ms ease-out,
+    opacity 180ms ease-out,
+    translate 180ms ease-out;
+}
+.cht-filters[data-slides][data-closed] {
+  clip-path: inset(-0.25rem 100% -0.25rem 0);
+  opacity: 0;
+  translate: -1rem 0;
+}
+@starting-style {
+  .cht-filters[data-slides]:not([data-closed]) {
+    clip-path: inset(-0.25rem 100% -0.25rem 0);
+    opacity: 0;
+    translate: -1rem 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cht-filters[data-slides] {
+    transition: none;
+  }
+}
+.cht button.cht-filters-button {
+  position: relative;
+}
+.cht-filters-button[data-on]::after {
+  position: absolute;
+  top: 0.25rem;
+  right: 0.25rem;
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-radius: 50%;
+  background: var(--cht-accent);
+  content: "";
+}
+.cht-filter-icon {
+  display: none;
+}
+/* Names where all five fit on the row, else icons. */
+@container cht-filters (max-width: 28.75rem) {
+  .cht .cht-filter button.cht-pill {
+    gap: 0.25rem;
+    padding: 0 0.3125rem;
+  }
+  .cht .cht-filter button.cht-clear {
+    padding-right: 0.25rem;
+  }
+  .cht-filter .cht-filter-icon {
+    display: block;
+  }
+  .cht-filter :is(.cht-cut, .cht-filter-icon ~ .cht-icon),
+  .cht-filters .cht-clear-all {
+    display: none;
+  }
+}
+.cht-tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.375rem;
+  margin-left: auto;
+}
+.cht-row {
+  padding-block: 0 0.5rem;
+}
+.cht-banner {
+  flex: none;
+  margin: 0 0.75rem 0.5rem;
+  color: var(--text-metadata);
+  font-size: 0.8125rem;
+}
+.cht button.cht-tool,
+.cht button.cht-small-tool {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border-radius: 0.5rem;
+}
+.cht button.cht-small-tool {
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 0.375rem;
+  color: var(--text-metadata);
+}
+.cht button.cht-tool:hover,
+.cht button.cht-tool[aria-pressed="true"],
+.cht button.cht-tool[aria-expanded="true"],
+.cht button.cht-small-tool:hover,
+.cht button.cht-small-tool[aria-expanded="true"] {
+  background: var(--cht-hover);
+  color: var(--text-standard);
+}
+.cht button.cht-new {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.25rem;
+  height: 2rem;
+  margin-left: 0.25rem;
+  padding: 0 0.75rem 0 0.625rem;
+  border-radius: 0.625rem;
+  background: var(--cht-accent);
+  color: #fff;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.cht button.cht-new:hover {
+  background: color-mix(in srgb, black 10%, var(--cht-accent));
+}
+.cht-layouts {
+  display: inline-flex;
+  gap: 0.125rem;
+  height: 2rem;
+  margin-right: 0.25rem;
+  padding: 0.125rem;
+  border-radius: 0.5rem;
+  background: var(--surface-inset);
+}
+.cht .cht-layouts button {
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  padding: 0;
+  border-radius: 0.375rem;
+  color: var(--text-subtle);
+}
+.cht .cht-layouts button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--text-standard) 14%, transparent);
+  color: var(--text-standard);
+}
+.cht button.cht-plain {
+  padding: 0.25rem 0.375rem;
+  color: var(--text-metadata);
+  font-size: 0.8125rem;
+}
+.cht button.cht-plain:hover {
+  color: var(--text-standard);
+}
+.cht button.cht-pill,
+.cht-filter[data-on] {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+  max-width: 100%;
+  height: 1.75rem;
+  padding: 0 0.625rem;
+  border-radius: 0.5rem;
+  background: var(--surface-inset);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.cht button.cht-pill:hover {
+  background: color-mix(in srgb, var(--text-standard) 6%, var(--surface-inset));
+}
+.cht-filter {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+}
+.cht-filter[data-on] {
+  gap: 0;
+  padding: 0;
+}
+.cht button.cht-clear {
+  padding: 0 0.5rem 0 0;
+  color: var(--text-metadata);
+}
+
+.cht-input {
+  margin-top: 0.375rem;
+}
+
+/* Marks. */
+.cht-mark {
+  display: inline-flex;
+  flex: none;
+  color: var(--text-subtle);
+}
+.cht-mark[data-lane-type="doing"],
+.cht-mark[data-priority="high"] {
+  color: var(--cht-orange);
+}
+.cht-mark[data-lane-type="done"],
+:is(.cht-mark, .cht-tile)[data-kind="improvement"] {
+  color: var(--cht-green);
+}
+:is(.cht-mark, .cht-tile)[data-kind="task"],
+.cht-mark[data-priority="low"] {
+  color: var(--cht-blue);
+}
+:is(.cht-mark, .cht-tile)[data-kind="bug"],
+.cht-mark[data-priority="urgent"] {
+  color: var(--cht-red);
+}
+:is(.cht-mark, .cht-tile)[data-kind="feature"] {
+  color: var(--cht-indigo);
+}
+.cht-mark[data-priority="medium"] {
+  color: var(--cht-yellow);
+}
+.cht-tile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 0.3125rem;
+  background: color-mix(in srgb, currentcolor 16%, transparent);
+}
+.cht-dot {
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--tint);
+}
+.cht-count {
+  flex: none;
+  padding: 0 0.4375rem;
+  border-radius: 0.625rem;
+  background: var(--cht-line);
+  color: var(--text-subtle);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+}
+.cht-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3125rem;
+  min-width: 0;
+}
+.cht-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  max-width: 100%;
+  height: 1.375rem;
+  padding: 0 0.4375rem;
+  border: 1px solid var(--cht-line);
+  border-radius: 0.375rem;
+  color: var(--text-subtle);
+  font-size: 0.75rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.cht-chip[data-late] {
+  color: var(--cht-red);
+}
+.cht-face {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--tint, var(--cht-gray));
+  color: light-dark(#fff, #1c1e24);
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+.cht-face[data-agent] {
+  border-radius: 0.375rem;
+}
+.cht-face img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.cht-faces {
+  display: inline-flex;
+  flex: none;
+}
+.cht-faces > * + * {
+  margin-left: -0.375rem;
+}
+.cht-who {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+}
+.cht-id {
+  display: flex;
+  align-items: center;
+  gap: 0.4375rem;
+  min-width: 0;
+  color: var(--text-metadata);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+}
+.cht-id .cht-id {
+  flex: none;
+}
+/* Digits sit this much above the middle of their line. */
+.cht-id .cht-mark {
+  translate: 0 -0.03em;
+}
+.cht-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 1.25rem;
+}
+.cht-title {
+  font-weight: 500;
+  line-height: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+.cht-title[data-done] {
+  color: var(--text-metadata);
+}
+.cht-card .cht-title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+/* Lanes and cards. */
+.cht-board {
+  display: flex;
+  flex: 1;
+  gap: 0.75rem;
+  min-height: 0;
+  padding: 0.25rem 0.75rem 0.75rem;
+  overflow: auto hidden;
+}
+.cht-board[data-density="compact"],
+.cht-lifted[data-density="compact"] {
+  --card-gap: 0.25rem;
+  --card-padding: 0.4375rem 0.625rem;
+}
+.cht-lane {
+  display: flex;
+  flex: 1 0 15rem;
+  flex-direction: column;
+  max-width: 18.75rem;
+  border-radius: 0.75rem;
+  background: var(--cht-lane);
+}
+.cht-lane-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.5rem;
+}
+.cht-lane .cht-lane-head {
+  min-height: 2.75rem;
+  padding: 0.25rem 0.5rem 0 0.875rem;
+}
+.cht-lane-head h3 {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.cht-lane-head .cht-small-tool + span {
+  margin-left: -0.375rem;
+}
+.cht-cards {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--card-gap, 0.5rem);
+  min-height: 0;
+  padding: 0.25rem 0.5rem 0.5rem;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.cht-card {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 0.375rem;
+  padding: var(--card-padding, 0.6875rem 0.75rem);
+  border-radius: 0.625rem;
+  background: var(--cht-card);
+  box-shadow: 0 1px 2px light-dark(rgb(0 0 0 / 8%), transparent);
+  cursor: pointer;
+  user-select: none;
+}
+.cht-card:hover {
+  background: color-mix(in srgb, var(--text-standard) 4%, var(--cht-card));
+}
+.cht-card[data-selected] {
+  box-shadow: 0 0 0 2px var(--cht-accent);
+}
+.cht-card[data-dragged] {
+  opacity: 0.4;
+}
+.cht-card[data-hidden] {
+  display: none;
+}
+.cht-lifted {
+  box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 30%);
+  cursor: grabbing;
+  rotate: 1.5deg;
+}
+.cht-gap {
+  flex: none;
+  border: 1.5px dashed color-mix(in srgb, var(--cht-accent) 70%, transparent);
+  border-radius: 0.625rem;
+  background: color-mix(in srgb, var(--cht-accent) 8%, transparent);
+}
+.cht-older {
+  margin: 0;
+  padding: 0.25rem 0.375rem;
+  color: var(--text-metadata);
+  font-size: 0.75rem;
+}
+
+/* Swimlanes: the lanes' heads stay above, the rows scroll as one. */
+.cht-board[data-swimlanes] {
+  padding-top: 0;
+  overflow: auto;
+}
+.cht-swimlanes {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: max-content;
+  height: max-content;
+  padding-bottom: 0.75rem;
+}
+.cht-swimlane-heads {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-block: 0.25rem;
+  background: var(--cht-panel);
+}
+.cht-cells {
+  display: flex;
+  gap: 0.75rem;
+  padding-inline: 0.625rem;
+}
+.cht-cells > .cht-lane,
+.cht-cell {
+  flex: 0 0 16.25rem;
+  min-width: 0;
+}
+.cht-cell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--card-gap, 0.5rem);
+}
+.cht-swimlane {
+  padding-bottom: 0.625rem;
+  border-radius: 0.75rem;
+  background: var(--cht-lane);
+}
+.cht-swimlane:has(> [aria-expanded="false"]) {
+  padding-bottom: 0;
+}
+.cht button.cht-swimlane-name {
+  position: sticky;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: 100%;
+  padding: 0.5625rem 0.75rem;
+  font-weight: 600;
+}
+.cht button.cht-add {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.3125rem 0.375rem;
+  border-radius: 0.5rem;
+  color: var(--text-metadata);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.cht button.cht-add:hover {
+  color: var(--text-standard);
+}
+.cht button.cht-add-lane {
+  margin-top: 0.375rem;
+  background: var(--surface-inset);
+}
+.cht-empty {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-height: 4rem;
+  margin: 0;
+  border: 1px dashed var(--cht-line);
+  border-radius: 0.625rem;
+  color: var(--text-metadata);
+}
+.cht-list {
+  flex: 1;
+  min-height: 0;
+  padding: 0 0.75rem 1rem;
+  overflow-y: auto;
+}
+.cht-list section {
+  margin-bottom: 0.75rem;
+}
+.cht-list .cht-lane-head {
+  border-bottom: 1px solid var(--cht-line);
+}
+.cht-list .cht-task-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.4375rem;
+  padding: 0 0.375rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--cht-line) 55%, transparent);
+  cursor: pointer;
+}
+.cht-list[data-density="compact"] .cht-task-row {
+  min-height: 1.9375rem;
+}
+.cht-task-row:hover,
+.cht-task-row[data-selected] {
+  background: var(--cht-hover);
+}
+.cht-task-row .cht-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cht-task-row .cht-chips {
+  flex-wrap: nowrap;
+}
+.cht-list {
+  container: cht-list / inline-size;
+}
+@container cht-list (max-width: 34rem) {
+  .cht-task-row .cht-chips {
+    display: none;
+  }
+}
+
+/* A task. */
+.cht .cht-panel:focus-visible {
+  outline: none;
+}
+/* A card as tall as the lanes. */
+.cht-panel {
+  display: flex;
+  position: relative;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0.25rem 0.75rem calc(0.75rem + var(--cht-scrollbar, 0px));
+  border: 1px solid var(--cht-line);
+  border-radius: 0.75rem;
+}
+.cht-panel[data-beside] {
+  /* Set by the app as its edge is dragged. */
+  flex: 0 0 var(--secondary-panel-width, 22.5rem);
+}
+/* Lanes scroll away before the task's edge, not under it. */
+.cht-work[data-beside] > :is(.cht-board, .cht-list) {
+  padding-right: 0;
+}
+.cht-panel-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 3rem;
+  padding: 0 0.75rem 0 1.125rem;
+}
+.cht-tabs {
+  display: inline-flex;
+  gap: 0.25rem;
+}
+.cht .cht-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.3125rem 0.625rem;
+  border-radius: 0.5rem;
+  color: var(--text-metadata);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+/* Its icon, without a fill around it, in line with the task below. */
+.cht .cht-tabs button.cht-back {
+  margin-left: -0.625rem;
+}
+.cht .cht-tabs button:hover {
+  color: var(--text-standard);
+}
+.cht .cht-tabs button[aria-pressed="true"] {
+  background: var(--cht-fill);
+  color: var(--text-standard);
+}
+.cht-panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  border-radius: 0 0 0.6875rem 0.6875rem;
+}
+.cht-details {
+  display: flex;
+  flex-direction: column;
+  padding: 0.25rem 1.125rem 1.125rem;
+}
+.cht-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 2.625rem;
+  padding: 0.25rem 0;
+  border-bottom: 1px solid var(--cht-line);
+}
+.cht-field-name {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.625rem;
+  color: var(--text-subtle);
+}
+.cht-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.cht button.cht-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 2rem;
+  padding: 0.25rem 1rem;
+  border-radius: var(--cht-radius);
+  background: var(--cht-fill);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.cht button.cht-control:hover,
+.cht button.cht-control[aria-expanded="true"] {
+  background: var(--cht-fill-hover);
+}
+.cht button.cht-plus {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  padding: 0;
+  border-radius: 0.375rem;
+  background: var(--surface-inset);
+}
+.cht button.cht-plus:hover,
+.cht button.cht-plus[aria-expanded="true"] {
+  background: var(--cht-fill);
+}
+.cht-field .cht-face {
+  width: 1rem;
+  height: 1rem;
+  font-size: 0.5625rem;
+}
+.cht-section {
+  padding-top: 0.875rem;
+}
+.cht-section > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 1.75rem;
+}
+.cht-section h3 {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.cht-text,
+.cht-notes {
+  display: block;
+  width: calc(100% + 0.75rem);
+  min-width: 0;
+  margin: 0 -0.375rem;
+  padding: 0.25rem 0.375rem;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0.375rem;
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: 1.375rem;
+  overflow-wrap: anywhere;
+  resize: none;
+}
+.cht-text:is(textarea):hover,
+.cht-text:is(textarea):focus,
+.cht-notes[role="button"]:hover {
+  background: var(--cht-hover);
+}
+.cht-notes[role="button"] {
+  cursor: text;
+}
+.cht-text::placeholder {
+  color: var(--text-metadata);
+}
+.cht-text-title {
+  margin-block: 0.25rem 0.5rem;
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.5rem;
+}
+.cht-text-notes,
+.cht-notes {
+  min-height: 4rem;
+}
+.cht-link-row {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem 0;
+}
+.cht-link-row > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cht-link-kind {
+  display: block;
+  color: var(--text-metadata);
+  font-size: 0.75rem;
+}
+.cht button.cht-link-task {
+  max-width: 100%;
+  padding: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cht button.cht-link-task:hover {
+  text-decoration: underline;
+}
+.cht-created {
+  margin: 0.75rem 0 0;
+  color: var(--text-metadata);
+  font-size: 0.75rem;
+}
+.cht-history {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  margin: 0;
+  padding: 0.5rem 1.125rem 1.125rem;
+  list-style: none;
+}
+.cht-history li {
+  display: flex;
+  gap: 0.625rem;
+}
+.cht-history li > div {
+  min-width: 0;
+}
+.cht-history b {
+  font-weight: 600;
+}
+.cht-history time {
+  margin-left: 0.25rem;
+  color: var(--text-metadata);
+  font-size: 0.75rem;
+}
+.cht-change {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.25rem;
+  min-height: 1.5rem;
+  color: var(--text-subtle);
+  overflow-wrap: anywhere;
+}
+.cht-change p {
+  flex: 1;
+  margin: 0;
+}
+.cht-change del,
+.cht-change ins {
+  display: -webkit-box;
+  width: 100%;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  color: var(--text-metadata);
+  white-space: pre-line;
+}
+.cht-change ins {
+  color: inherit;
+  text-decoration: none;
+}
+@media (hover: hover) {
+  .cht-change button {
+    opacity: 0;
+  }
+  .cht-change:hover button,
+  .cht-change button:focus-visible {
+    opacity: 1;
+  }
+}
+
+/* Menus, in the browser's top layer. */
+.cht-menu {
+  --cht-fill: var(--affordance-floating-control, var(--cht-line));
+  --cht-fill-hover: var(--affordance-floating-control-hover, var(--cht-hover));
+  position: fixed;
+  inset: auto;
+  width: max-content;
+  min-width: 11.5rem;
+  max-width: min(20rem, calc(100vw - 1rem));
+  max-height: min(28rem, calc(100vh - 1rem));
+  margin: 0;
+  padding: 0.25rem;
+  overflow-y: auto;
+  border: 1px solid transparent;
+  border-radius: var(--radius-container, 0.75rem);
+  outline: none;
+  background: var(--surface-elevated-glass, var(--cht-menu));
+  backdrop-filter: blur(8px);
+  box-shadow: var(--shadow-popover, 0 0.75rem 2rem rgb(0 0 0 / 25%));
+  color: var(--text-standard);
+  font-size: 0.875rem;
+  font-weight: 400;
+  scrollbar-width: thin;
+}
+.cht-item {
+  display: flex;
+  align-items: center;
+  border-radius: calc(var(--radius-container, 0.75rem) - 0.3125rem);
+}
+.cht-item:hover,
+.cht-item:focus-within {
+  background: var(--cht-hover);
+}
+.cht-item > button[role] {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  min-height: 2rem;
+  padding: 0 0.75rem;
+  outline: none;
+  white-space: nowrap;
+}
+.cht-item[data-tone="danger"] {
+  color: var(--cht-red);
+}
+.cht-more {
+  margin-left: auto;
+  padding-left: 0.75rem;
+  color: var(--text-metadata);
+}
+.cht button.cht-edit {
+  flex: none;
+  padding: 0.375rem 0.5rem;
+  color: var(--text-metadata);
+}
+.cht button.cht-edit:hover {
+  color: var(--text-standard);
+}
+.cht-rule {
+  height: 1px;
+  margin: 0.25rem -0.25rem;
+  border: 0;
+  background: var(--cht-line);
+}
+.cht-caption {
+  padding: 0.375rem 0.75rem 0.125rem;
+  color: var(--text-metadata);
+  font-size: 0.75rem;
+}
+.cht-box {
+  padding: 0.375rem 0.75rem;
+}
+.cht-input {
+  display: block;
+  width: 100%;
+  height: 2rem;
+  padding: 0 0.625rem;
+  border: 1px solid var(--cht-line);
+  border-radius: 0.5rem;
+  background: var(--cht-panel);
+  color: inherit;
+  font: inherit;
+}
+.cht .cht-search:focus-visible {
+  outline: none;
+}
+.cht-input::placeholder,
+.cht-new-title::placeholder,
+.cht-new-notes::placeholder {
+  color: var(--text-metadata);
+}
+.cht-input.cht-description,
+.cht-input.cht-rename {
+  height: auto;
+  padding: 0.375rem 0.625rem;
+  line-height: 1.25rem;
+  resize: none;
+}
+.cht-input.cht-rename {
+  margin: 0;
+  border-color: var(--cht-accent);
+  font-weight: 500;
+}
+.cht-task-row .cht-rename {
+  flex: 1;
+  height: 2rem;
+  padding-block: 0.3125rem;
+}
+.cht-named-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding-block: 0.25rem;
+}
+.cht-named-text small {
+  color: var(--text-metadata);
+  font-size: 0.75rem;
+}
+.cht-menu > .cht-input {
+  margin-bottom: 0.25rem;
+}
+.cht-colors {
+  display: flex;
+  gap: 0.375rem;
+  padding: 0.25rem 0.375rem 0.375rem;
+}
+.cht .cht-colors button {
+  width: 1rem;
+  height: 1rem;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--tint);
+}
+.cht .cht-colors button[aria-pressed="true"] {
+  box-shadow:
+    0 0 0 2px var(--cht-menu),
+    0 0 0 4px var(--tint);
+}
+.cht-ask {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.375rem;
+  width: 15rem;
+  padding: 0.375rem;
+}
+.cht-ask p {
+  width: 100%;
+  margin: 0 0 0.25rem;
+  line-height: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+.cht-due {
+  width: 17.5rem;
+  padding: 0.5rem;
+}
+.cht-soon {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-bottom: 0.5rem;
+}
+.cht-soon button.cht-control {
+  min-height: 1.5rem;
+  padding: 0 0.625rem;
+  font-size: 0.75rem;
+}
+.cht-calendar header {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding-left: 0.5rem;
+}
+.cht-calendar b {
+  flex: 1;
+  font-weight: 600;
+}
+.cht-days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  margin-top: 0.25rem;
+  text-align: center;
+}
+.cht-weekday {
+  padding: 0.25rem 0;
+  color: var(--text-metadata);
+  font-size: 0.75rem;
+}
+.cht .cht-days button {
+  height: 2rem;
+  padding: 0;
+  border-radius: 0.5rem;
+  text-align: center;
+}
+.cht .cht-days button[data-outside] {
+  color: var(--text-metadata);
+}
+.cht .cht-days button:hover {
+  background: var(--cht-hover);
+}
+.cht .cht-days button[aria-current] {
+  color: var(--cht-accent);
+  font-weight: 600;
+}
+.cht .cht-days button[aria-pressed="true"] {
+  background: var(--cht-accent);
+  color: #fff;
+}
+
+/* Dialogs. */
+.cht-dialog-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: inherit;
+}
+.cht-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.cht-create-more {
+  display: inline-flex;
+  align-items: center;
+  margin-right: auto;
+}
+.cht-new-title {
+  width: 100%;
+  padding: 0.25rem 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+.cht .cht-new-title:focus-visible {
+  outline: none;
+}
+.cht-new-notes {
+  width: 100%;
+  min-height: 5rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--cht-line);
+  border-radius: 0.625rem;
+  background: var(--surface-inset);
+  color: inherit;
+  font: inherit;
+  line-height: 1.25rem;
+  resize: vertical;
+}
+.cht-found {
+  height: 16rem;
+  overflow-y: auto;
+}
+.cht button.cht-found-task {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 2rem;
+  padding: 0 0.5rem;
+  border-radius: 0.5rem;
+}
+.cht button.cht-found-task:hover {
+  background: var(--cht-hover);
+}
+.cht button.cht-found-task[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--cht-accent) 22%, transparent);
+}
+.cht-archived {
+  max-height: 24rem;
+  overflow-y: auto;
+}
+.cht-archived-task {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+}
+.cht-archived-note {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.5rem;
+  margin: 0 0 0.25rem;
+  padding: 0.25rem 0.25rem 0.25rem 0.75rem;
+  border-radius: 0.625rem;
+  background: var(--surface-inset);
+  color: var(--text-subtle);
+}
+.cht-pills {
+  display: flex;
+  gap: 0.25rem;
+}
+.cht-pills button.cht-pill {
+  flex: 0 1 auto;
+  gap: 0.3125rem;
+  padding: 0 0.5rem;
+}
+.cht-pills button.cht-named {
+  flex-shrink: 1000;
+  min-width: 5.5rem;
+}
+.cht-pills button.cht-unset {
+  flex: none;
+}
+.cht-types {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+.cht-types label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+}
+.cht-types input {
+  margin: 0;
+  accent-color: var(--cht-accent);
+}
+.cht-permission {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  min-height: 2.75rem;
+  border-bottom: 1px solid var(--cht-line);
+}
+.cht-permission:nth-last-of-type(1) {
+  border: 0;
+}
+.cht-permission > span:first-child {
+  flex: 1;
+}
+
+/* In a chat. */
+.cht button.cht-chat-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  width: 22rem;
+  max-width: 100%;
+  padding: 0.6875rem 0.75rem;
+  border: 1px solid var(--cht-line);
+  border-radius: 0.75rem;
+  background: var(--cht-card);
+}
+.cht button.cht-chat-card:hover {
+  background: color-mix(in srgb, var(--text-standard) 4%, var(--cht-card));
+}
+.cht-mention {
+  padding: 0 0.3125rem;
+  border-radius: 0.3125rem;
+  background: color-mix(in srgb, var(--cht-accent) 20%, transparent);
+  color: var(--text-mention, var(--cht-accent));
+  font-weight: 500;
+}
+.cht.cht-link {
+  display: inline;
+  font: inherit;
+  font-weight: 500;
+}
+.cht-link .cht-mark {
+  vertical-align: -0.125rem;
+}
+.cht-slot {
+  width: 100%;
+  height: 100%;
+}
+.cht-slot button.cht-chat-card {
+  justify-content: center;
+  gap: 0.125rem;
+  width: 100%;
+  height: 100%;
+  padding-block: 0;
+}
+.cht-slot .cht-title {
+  overflow: hidden;
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

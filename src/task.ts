@@ -11,6 +11,7 @@ import {
   type Snapshot,
   tag,
 } from "./record.ts";
+import { RELATIONS, type Ref, type Relation } from "./relations.ts";
 import { named, type Status } from "./settings.ts";
 
 export const PLUGIN_ID = "sumit-m.buzz-tasks";
@@ -44,6 +45,10 @@ export type TaskFields = Readonly<{
   doneWhen: string;
   /** One line on why it is finished. */
   evidence: string;
+  links: readonly Relation[];
+  refs: readonly Ref[];
+  /** Put away: off the board, with all it had, until restored. */
+  archived: boolean;
 }>;
 export type Task = TaskFields &
   Readonly<{
@@ -75,8 +80,14 @@ export const NEW_TASK: TaskFields = {
   thread: undefined,
   doneWhen: "",
   evidence: "",
+  links: [],
+  refs: [],
+  archived: false,
 };
 
+/** Tasks saved without a place in their lane go last, by number. */
+const unplaced = (number: unknown) =>
+  `z${(Number(number) || 0).toString(36).padStart(5, "0")}`;
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 const optional = (value: unknown) => text(value) || undefined;
 const time = (value: unknown) =>
@@ -92,6 +103,11 @@ const people = (content: JsonObject | undefined) =>
   list(content?.people).filter(
     (person): person is JsonObject & { pubkey: string } =>
       isObject(person) && typeof person.pubkey === "string",
+  );
+const references = (content: JsonObject | undefined) =>
+  list(content?.refs).filter(
+    (ref): ref is JsonObject & { key: string } =>
+      isObject(ref) && !!text(ref.key),
   );
 const isAssignee = (person: JsonObject) => person.role === "assignee";
 const extensions = (content: JsonObject | undefined) =>
@@ -116,7 +132,7 @@ export function taskOf(event: RelayEvent): Task | undefined {
       "open",
     ),
     lane: optional(ours.lane),
-    order: text(ours.order),
+    order: text(ours.order) || unplaced(ours.number),
     kind: oneOf(KINDS, ours.kind, "task"),
     priority: oneOf(PRIORITIES, ours.priority, "none"),
     due: /^\d{4}-\d{2}-\d{2}$/.test(due) ? due : undefined,
@@ -128,6 +144,18 @@ export function taskOf(event: RelayEvent): Task | undefined {
     thread: optional(content.source),
     doneWhen: text(ours.doneWhen),
     evidence: text(ours.evidence),
+    links: list(ours.links).flatMap((link) => {
+      const kind = RELATIONS.find(
+        (name) => isObject(link) && link.kind === name,
+      );
+      return kind && text(link.task) ? [{ kind, task: text(link.task) }] : [];
+    }),
+    refs: references(content).map(({ key, title, url }) => ({
+      key,
+      ...(text(url) ? { url: text(url) } : {}),
+      ...(text(title) ? { title: text(title) } : {}),
+    })),
+    archived: ours.archived === true,
     createdBy: text(content.createdBy),
     createdAt: time(content.createdAt) ?? event.created_at,
     updatedAt: time(content.updatedAt) ?? event.created_at,
@@ -183,6 +211,8 @@ export function taskSnapshot(
     module: task.module,
     doneWhen: task.doneWhen.trim() || undefined,
     evidence: task.evidence.trim() || undefined,
+    links: task.links.length ? task.links : undefined,
+    archived: task.archived || undefined,
     finishedAt: task.finishedAt,
   };
   if (bytes(block) > EXTENSION_BYTES)
@@ -197,6 +227,10 @@ export function taskSnapshot(
       ...others,
       ...task.assignees.map((pubkey) => ({ pubkey, role: "assignee" })),
     ],
+    refs: task.refs.map((ref) => ({
+      ...references(was).find(({ key }) => key === ref.key),
+      ...ref,
+    })),
     notes: task.notes,
     ext: { ...extensions(was), [PLUGIN_ID]: block },
     createdBy: task.createdBy,
@@ -205,7 +239,6 @@ export function taskSnapshot(
   };
   if (bytes(content) > CONTENT_BYTES)
     throw new Error("This task is too long to save. Shorten its notes.");
-  const references = list(content.refs).filter(isObject);
   return {
     title,
     root: task.thread,
@@ -216,16 +249,21 @@ export function taskSnapshot(
         text(content[name]) ? [[name, text(content[name])]] : [],
       ),
       ...people(content).map(({ pubkey }) => ["p", pubkey]),
-      ...references.flatMap(({ key }) =>
-        text(key) ? [["ref", text(key)]] : [],
-      ),
+      ...task.refs.map(({ key }) => ["ref", key]),
       ...Object.keys(extensions(content)).map((id) => ["ext", id]),
       ...(task.lane ? [["lane", task.lane]] : []),
     ],
   };
 }
 
-const SETS = ["labels", "assignees"] as const;
+const SETS = ["labels", "assignees", "links", "refs"] as const;
+/** What tells one of a set from another. */
+const mark = (one: string | Relation | Ref) =>
+  typeof one === "string"
+    ? one
+    : "key" in one
+      ? one.key
+      : `${one.kind} ${one.task}`;
 const same = (a: unknown, b: unknown) =>
   JSON.stringify(a) === JSON.stringify(b);
 
@@ -249,12 +287,15 @@ export function rebase(
       continue;
     }
     const wanted = changes[set] ?? [];
-    const removed = base[set].filter((id) => !wanted.includes(id));
+    const marks = (all: TaskFields[typeof set]) => new Set(all.map(mark));
+    const [was, mine, theirs] = [base[set], wanted, now[set]].map(marks) as [
+      Set<string>,
+      Set<string>,
+      Set<string>,
+    ];
     next[set] = [
-      ...now[set].filter((id) => !removed.includes(id)),
-      ...wanted.filter(
-        (id) => !base[set].includes(id) && !now[set].includes(id),
-      ),
+      ...now[set].filter((one) => mine.has(mark(one)) || !was.has(mark(one))),
+      ...wanted.filter((one) => !was.has(mark(one)) && !theirs.has(mark(one))),
     ];
   }
   return { changes: next as Partial<TaskFields>, clashes };

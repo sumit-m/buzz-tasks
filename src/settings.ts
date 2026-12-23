@@ -183,21 +183,43 @@ export const COLORS = [
 export type Color = (typeof COLORS)[number];
 
 export type Label = Readonly<{ id: string; name: string; color: Color }>;
-export type Module = Readonly<{ id: string; name: string }>;
+export type Module = Readonly<{
+  id: string;
+  name: string;
+  description: string;
+  /** Not offered any more; its tasks keep it. */
+  archived: boolean;
+}>;
+
+/** What a label or module is called; undefined when it can't be read. */
+export function nameOf(event: RelayEvent): string | undefined {
+  const name = contentOf(event)?.name;
+  return typeof name === "string" && name.trim() ? name : undefined;
+}
 
 export function moduleOf(event: RelayEvent): Module | undefined {
-  const name = contentOf(event)?.name;
-  return typeof name === "string" && name.trim()
-    ? { id: recordOf(event), name }
+  const name = nameOf(event);
+  const { archived, description } = contentOf(event) ?? {};
+  return name
+    ? {
+        id: recordOf(event),
+        name,
+        description: typeof description === "string" ? description : "",
+        archived: archived === true,
+      }
     : undefined;
 }
 
 export function labelOf(event: RelayEvent): Label | undefined {
-  const module = moduleOf(event);
+  const name = nameOf(event);
   const color = contentOf(event)?.color as Color;
-  return (
-    module && { ...module, color: COLORS.includes(color) ? color : "gray" }
-  );
+  return name
+    ? {
+        id: recordOf(event),
+        name,
+        color: COLORS.includes(color) ? color : "gray",
+      }
+    : undefined;
 }
 
 /** The colour the fewest labels have, in the order of `COLORS`. */

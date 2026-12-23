@@ -1,2 +1,8 @@
 /** The host's services the plugin needs before it starts. */
-export const inject = ["react", "relay", "panels"] as const;
+export const inject = [
+  "react",
+  "relay",
+  "panels",
+  "pages",
+  "conversation",
+] as const;
