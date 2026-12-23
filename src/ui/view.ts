@@ -8,6 +8,9 @@ import { PLUGIN_ID } from "../task.ts";
 
 /** Kanban shows as the list where there is no room for it. */
 export type Layout = "kanban" | "list";
+/** Where the app shows the tab: in the centre or beside the conversation. */
+export const PANES = ["main", "side"] as const;
+export type Pane = (typeof PANES)[number];
 export const CARD_FIELDS = [
   "number",
   "priority",
@@ -37,6 +40,7 @@ export type Display = Readonly<{
   doneWindow: DoneWindow;
   /** Whether the filters are out, beside their button. */
   filters: boolean;
+  pane: Pane;
 }>;
 export type View = Readonly<{
   filters: Filters;
@@ -60,6 +64,7 @@ const DEFAULTS: Display = {
   density: "comfortable",
   doneWindow: "month",
   filters: false,
+  pane: "main",
 };
 function stored(): Display {
   try {
@@ -80,6 +85,7 @@ function stored(): Display {
       density: one("density", DENSITIES),
       doneWindow: one("doneWindow", Object.keys(DONE_DAYS) as DoneWindow[]),
       filters: one("filters", [true, false]),
+      pane: one("pane", PANES),
     };
   } catch {
     return DEFAULTS;
@@ -94,24 +100,23 @@ const subscribe = (listener: () => void) => {
   listeners.add(listener);
   return () => void listeners.delete(listener);
 };
-const displayNow = () => {
+export const displayNow = () => {
   display ??= stored();
   return display;
 };
 
-export function useDisplay() {
-  const now = React.useSyncExternalStore(subscribe, displayNow);
-  const set = (change: Partial<Display>) => {
-    display = { ...displayNow(), ...change };
-    try {
-      localStorage.setItem(KEY, JSON.stringify(display));
-    } catch {
-      // Without storage it lasts until the app closes.
-    }
-    changed();
-  };
-  return [now, set] as const;
+export function setDisplay(change: Partial<Display>) {
+  display = { ...displayNow(), ...change };
+  try {
+    localStorage.setItem(KEY, JSON.stringify(display));
+  } catch {
+    // Without storage it lasts until the app closes.
+  }
+  changed();
 }
+
+export const useDisplay = () =>
+  [React.useSyncExternalStore(subscribe, displayNow), setDisplay] as const;
 
 export function useView(channel: string) {
   const now = React.useSyncExternalStore(

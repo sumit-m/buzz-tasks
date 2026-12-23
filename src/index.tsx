@@ -1,6 +1,6 @@
-/** The plugin: a button in each channel's header opens its tasks in a tab,
- * which can be moved to the centre, chats show tasks as cards, and agents get
- * tools to work with them. */
+/** The plugin: a button in each channel's header opens its tasks in a tab in
+ * the centre, chats show tasks as cards, and agents get tools to work with
+ * them. */
 import * as React from "react";
 import { hasTasks } from "./board.ts";
 import { createBoards } from "./boards.ts";
@@ -10,6 +10,7 @@ import { chatParts } from "./ui/cards.tsx";
 import type { Conversation, HostUi, Relay, UseSplit } from "./ui/host.ts";
 import { Icon } from "./ui/icons.tsx";
 import { Styled } from "./ui/page.tsx";
+import { useKeptPane } from "./ui/pane.ts";
 import { type Services, Tasks, useConnection } from "./ui/Tasks.tsx";
 
 type Launcher = Readonly<{
@@ -103,6 +104,7 @@ export function apply(ctx: Context) {
     component: function TasksTab({ context, target }: PanelProps) {
       const session = useConnection(relay);
       const channel = channelOfTab(target);
+      useKeptPane(target);
       // Beside another conversation, a tab says whose tasks it has.
       const elsewhere = !!context && context.channelId !== channel;
       const name =
