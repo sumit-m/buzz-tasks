@@ -1,0 +1,5 @@
+{
+  "files": { "includes": ["**", "!dist", "!pnpm-lock.yaml"] },
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "formatter": { "indentStyle": "space" }
+}
