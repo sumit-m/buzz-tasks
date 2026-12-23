@@ -1,7 +1,7 @@
 /** Small pieces several pages show. */
 import * as React from "react";
 import { dayLabel } from "../dates.ts";
-import type { Label } from "../settings.ts";
+import type { Label, Lanes } from "../settings.ts";
 import { isUnfinished, laneFor } from "../settings.ts";
 import type { Task } from "../task.ts";
 import { Icon } from "./icons.tsx";
@@ -71,6 +71,55 @@ export function DueChip({ task }: { task: Task }) {
   );
 }
 
+/** Whether `task` can't go on without the viewer. */
+export function useWaitsForMe(): (task: Task) => boolean {
+  const { state, viewer } = usePage();
+  return (task) =>
+    task.waiting?.person === viewer && isWaiting(task, state.lanes);
+}
+const isWaiting = (task: Task, lanes: Lanes) =>
+  !!task.waiting && !task.archived && isUnfinished(laneFor(lanes, task));
+
+/** What `task` waits for, as the viewer reads it. */
+export function Waits({
+  children,
+  task,
+}: {
+  children(title: string, reason: string): React.ReactElement;
+  task: Task;
+}) {
+  const { state, viewer } = usePage();
+  const { person } = useMembers();
+  const { waiting } = task;
+  if (!waiting || !isWaiting(task, state.lanes)) return null;
+  const asker =
+    waiting.by && waiting.by !== viewer ? ` · ${person(waiting.by).name}` : "";
+  return children(
+    waiting.person === viewer
+      ? `Waiting for you${asker}`
+      : waiting.person
+        ? `Waiting for ${person(waiting.person).name}`
+        : "Waiting",
+    waiting.reason,
+  );
+}
+
+/** The same on one line, or an icon where there is no room for it. */
+export const WaitsLine = ({ task }: { task: Task }) => (
+  <Waits task={task}>
+    {(title, reason) => (
+      <Hint text={`${title}: ${reason}`}>
+        <span className="cht-waits-line">
+          <Icon name="hourglass" size={14} />
+          <span className="cht-cut">
+            {title}: {reason}
+          </span>
+        </span>
+      </Hint>
+    )}
+  </Waits>
+);
+
 export function Chips({
   hidden = [],
   task,
@@ -94,9 +143,9 @@ export function Chips({
     <span className="cht-chips">
       {waits ? (
         <Hint text="Blocked by an unfinished task">
-          <span className="cht-chip">
+          <span className="cht-chip" data-blocked>
             <Icon name="hand" size={12} />
-            Blocked
+            <span>Blocked</span>
           </span>
         </Hint>
       ) : null}

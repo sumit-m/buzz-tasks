@@ -162,6 +162,48 @@ test("people given a task are told in its chat, once", async () => {
   expect(relay.messages()).toHaveLength(3);
 });
 
+test("a task that waits asks whom it waits for, and tells who asked when it's over", async () => {
+  const { agent, person, relay } = channel();
+  relay.setRole("kit", "bot");
+  const [bo, kit, mia] = [agent("bo"), agent("kit"), await person("mia")];
+  await bo("add", { title: "Choose photos" });
+  await expect(bo("edit", { task: "1", waiting_for: "mia" })).rejects.toThrow(
+    "waiting_reason",
+  );
+  await bo("edit", {
+    task: "1",
+    waiting_for: "Mia",
+    waiting_reason: "Which of the three?",
+  });
+  const [chat, asked, ...more] = relay.messages();
+  expect(more).toEqual([]);
+  expect(asked?.content).toMatch(/^@Mia #1 is waiting for you: Which of the/);
+  expect(asked?.tags).toEqual([
+    ["h", CHANNEL],
+    ["e", chat?.id, "", "reply"],
+    ["p", "mia"],
+  ]);
+  expect(await kit("list")).toContain("waiting for Mia: Which of the three?");
+  expect(await kit("show", { task: "1" })).toContain(
+    "Waiting for: Mia: Which of the three? (asked by Bo)",
+  );
+  await kit("edit", { task: "1", clear: ["waiting_reason", "waiting_for"] });
+  expect(relay.messages().at(-1)).toMatchObject({
+    content: expect.stringMatching(/^@Bo #1 isn't waiting any more/),
+    tags: [
+      ["h", CHANNEL],
+      ["e", chat?.id, "", "reply"],
+      ["p", "bo"],
+    ],
+  });
+  await bo("edit", { task: "1", waiting_reason: "The printer's quote" });
+  await bo("finish", { task: "1", evidence: "Printed" });
+  await vi.waitFor(() =>
+    expect(only(mia)).toMatchObject({ status: "done", waiting: undefined }),
+  );
+  expect(relay.messages()).toHaveLength(3);
+});
+
 test("an agent may do what its own role allows", async () => {
   const { agent, person, relay } = channel();
   const mia = await person("mia");

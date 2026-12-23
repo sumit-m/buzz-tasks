@@ -2,9 +2,21 @@
  * way to run a change and tell when it fails. */
 import * as React from "react";
 import type { Board, BoardState, EditResult } from "../board.ts";
-import { newChat, type Post, tellAssigned } from "../chat.ts";
+import {
+  concerned,
+  newChat,
+  type Post,
+  tellAssigned,
+  tell as tellInChat,
+  tellWaiting,
+} from "../chat.ts";
 import { laneFor } from "../settings.ts";
-import { PLUGIN_ID, type Task, type TaskFields } from "../task.ts";
+import {
+  PLUGIN_ID,
+  type Task,
+  type TaskFields,
+  type Waiting,
+} from "../task.ts";
 import type { Conversation, HostUi, PageSession } from "./host.ts";
 import css from "./styles.css";
 
@@ -179,11 +191,12 @@ const FIELD_NAME: Partial<Record<keyof TaskFields, string>> = {
   due: "due date",
   doneWhen: "“done when”",
   refs: "links",
+  waiting: "“waiting for”",
 };
 
 /** Runs changes, with a notice for what went wrong. */
 export function useChanges() {
-  const { board, channel, closeTask, session, ui, viewer } = usePage();
+  const { board, channel, closeTask, session, state, ui, viewer } = usePage();
   const { person } = useMembers();
   const failed = (reason: unknown) => {
     ui.toast({ message: messageOf(reason), tone: "error" });
@@ -228,6 +241,48 @@ export function useChanges() {
       failed(new Error("Assigned, but the message couldn't be sent."));
     }
   };
+  /** Sets what the task waits for, or ends it, and tells whom that concerns.
+   * False when it wasn't saved. */
+  const wait = async (
+    task: Task,
+    waiting: Waiting | undefined,
+  ): Promise<boolean> => {
+    let saved: Task | undefined;
+    await attempt(async () => {
+      const result = await board.editTask(task, { waiting });
+      settle(result, { waiting });
+      if (result.status === "saved") saved = result.task;
+    });
+    if (!saved) return false;
+    const who = concerned(task.waiting, waiting, viewer);
+    if (who && state.roster.has(who))
+      tellWaiting(board, channel, saved, task.waiting, person(who), post).catch(
+        () => failed(new Error("Saved, but the message couldn't be sent.")),
+      );
+    return true;
+  };
+  /** Answers whoever asked what `task` waits for, which ends the wait. False
+   * when it wasn't sent. */
+  const reply = (task: Task, text: string): Promise<boolean> =>
+    attempt(async () => {
+      const { waiting } = task;
+      if (!waiting) return;
+      const asker = person(waiting.by);
+      const sent = await tellInChat(
+        board,
+        channel,
+        task,
+        [asker],
+        `@${asker.handle} ${text}`,
+        post,
+      );
+      if (!(await board.messageArrives(sent)))
+        throw new Error("The message couldn't be sent.");
+      const over = { waiting: undefined };
+      if (board.can("editTasks"))
+        settle(await board.editTask(task, over), over);
+      ui.toast({ message: "Replied in the task's chat." });
+    });
   /** Off the board and out of its panel, or back in its lane. */
   const archive = async (task: Task, archived: boolean) => {
     if (archived) closeTask(task.id);
@@ -251,7 +306,7 @@ export function useChanges() {
       await navigator.clipboard.writeText(text);
       ui.toast({ message: done });
     });
-  return { archive, attempt, copy, edit, startChat, tell };
+  return { archive, attempt, copy, edit, reply, startChat, tell, wait };
 }
 
 export function useNames() {

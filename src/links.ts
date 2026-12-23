@@ -62,6 +62,24 @@ export const assignedMessage = (
 ) =>
   `${names.map((name) => `@${name}`).join(" ")} I assigned you ${chatMessage(task, channel)}`;
 
+/** Asks whom a task waits for. */
+export const waitingMessage = (
+  name: string,
+  reason: string,
+  { id, number }: Pick<Task, "number" | "id">,
+  channel: string,
+) =>
+  `@${name} #${number} is waiting for you: ${reason}\n${linkTo({ channel, task: id })}`;
+
+/** Tells whoever asked that the task can go on. */
+export const waitedMessage = (
+  name: string,
+  reason: string,
+  { id, number }: Pick<Task, "number" | "id">,
+  channel: string,
+) =>
+  `@${name} #${number} isn't waiting any more, so it can go on. It waited for: ${reason}\n${linkTo({ channel, task: id })}`;
+
 /** The task a message is about, when it is nothing but its link, starts its
  * chat or tells people they were assigned it; `told` are their names. */
 export function messageTask(

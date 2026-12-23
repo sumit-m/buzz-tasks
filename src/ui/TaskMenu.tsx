@@ -1,7 +1,7 @@
 /** What can be done with a task: its panel's menu and a right click. */
 import * as React from "react";
 import { linkTo } from "../links.ts";
-import { laneFor } from "../settings.ts";
+import { isUnfinished, laneFor } from "../settings.ts";
 import type { Task } from "../task.ts";
 import {
   AssignChoices,
@@ -77,8 +77,10 @@ export function FieldChoices({ field, task }: { field: Field; task: Task }) {
   }
 }
 
+/** One of the panel's own, for what takes more than a choice. */
+export type Form = "link" | "waiting";
 /** Opens the dialog, or the field, for something to do with a task. */
-export type Ask = (what: "delete" | "link" | "rename", task: Task) => void;
+export type Ask = (what: "delete" | "rename" | Form, task: Task) => void;
 
 /** What the panel has no control for; the rest is beside it. */
 export function TaskActions({ onAsk, task }: { onAsk: Ask; task: Task }) {
@@ -115,7 +117,7 @@ export function TaskActions({ onAsk, task }: { onAsk: Ask; task: Task }) {
           onSelect={() => onAsk("delete", task)}
           tone="danger"
         >
-          Delete task…
+          Delete task
         </MenuItem>
       ) : null}
     </>
@@ -124,7 +126,7 @@ export function TaskActions({ onAsk, task }: { onAsk: Ask; task: Task }) {
 
 /** A right click's: also what the panel would have, as it may be closed. */
 export function TaskMenu({ onAsk, task }: { onAsk: Ask; task: Task }) {
-  const { board, channel, openTask } = usePage();
+  const { board, channel, openTask, state } = usePage();
   const { copy } = useChanges();
   const [field, setField] = React.useState<Field>();
   if (field)
@@ -149,8 +151,13 @@ export function TaskMenu({ onAsk, task }: { onAsk: Ask; task: Task }) {
             Rename
           </MenuItem>
           <MenuItem icon="plus" onSelect={() => onAsk("link", task)}>
-            Add link…
+            Add link
           </MenuItem>
+          {isUnfinished(laneFor(state.lanes, task)) ? (
+            <MenuItem icon="hourglass" onSelect={() => onAsk("waiting", task)}>
+              Waiting for
+            </MenuItem>
+          ) : null}
           <MenuLine />
           {FIELDS.map((name) => (
             <MenuItem key={name} more onSelect={() => setField(name)}>

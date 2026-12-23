@@ -12,7 +12,6 @@ import { type Column, Kanban, List } from "./Board.tsx";
 import {
   ArchivedTasks,
   DeleteTask,
-  LinkDialog,
   NewTask,
   PermissionsDialog,
 } from "./dialogs.tsx";
@@ -36,7 +35,7 @@ import {
   useWidth,
 } from "./page.tsx";
 import { ContextMenu } from "./popover.tsx";
-import { type Ask, TaskMenu } from "./TaskMenu.tsx";
+import { type Ask, type Form, TaskMenu } from "./TaskMenu.tsx";
 import { TaskPanel } from "./TaskPanel.tsx";
 import { Search, Toolbar } from "./Toolbar.tsx";
 import { DONE_DAYS, useDisplay, useView } from "./view.ts";
@@ -199,7 +198,7 @@ function Opened({
 
 type Dialog =
   | Readonly<{ kind: "archived" | "new" | "permissions" }>
-  | Readonly<{ kind: "delete" | "link"; task: Task }>;
+  | Readonly<{ kind: "delete"; task: Task }>;
 
 /** A new task starts as what the person is looking at. */
 const suggested = (filters: Filters): Partial<TaskFields> =>
@@ -213,7 +212,7 @@ const suggested = (filters: Filters): Partial<TaskFields> =>
   }) as Partial<TaskFields>;
 
 function Pages({ boards, useSplit }: { boards: Boards; useSplit: UseSplit }) {
-  const { board, channel, session, state, today, ui } = usePage();
+  const { board, channel, openTask, session, state, today, ui } = usePage();
   const [view, setView] = useView(channel);
   const [display, setDisplay] = useDisplay();
   const { overview } = display;
@@ -227,6 +226,8 @@ function Pages({ boards, useSplit }: { boards: Boards; useSplit: UseSplit }) {
   const [dialog, setDialog] = React.useState<Dialog>();
   /** The task whose title is a field on its card. */
   const [renaming, setRenaming] = React.useState<string>();
+  /** The task whose panel has a form open, and which. */
+  const [filling, setFilling] = React.useState<{ id: string; what: Form }>();
   /** The lane to bring into view once the tasks show. */
   const [sought, setSought] = React.useState<LaneType>();
   const [laneDialog, setLaneDialog] = React.useState<LaneDialog>();
@@ -287,8 +288,12 @@ function Pages({ boards, useSplit }: { boards: Boards; useSplit: UseSplit }) {
       : board.can("editTasks") || board.can("addTasks")
         ? undefined
         : "You can view tasks here.";
-  const onAsk: Ask = (kind, task) =>
-    kind === "rename" ? setRenaming(task.id) : setDialog({ kind, task });
+  const onAsk: Ask = (what, task) => {
+    if (what === "rename") return setRenaming(task.id);
+    if (what === "delete") return setDialog({ kind: what, task });
+    openTask(task.id);
+    setFilling({ id: task.id, what });
+  };
   const close = () => setDialog(undefined);
   const nothing = columns.every(({ older, shown }) => !shown.length && !older);
   const kanban = display.layout === "kanban" && wide;
@@ -400,7 +405,9 @@ function Pages({ boards, useSplit }: { boards: Boards; useSplit: UseSplit }) {
             <TaskPanel
               handle={beside ? handle : null}
               key={open.id}
+              filling={filling?.id === open.id ? filling.what : undefined}
               onAsk={onAsk}
+              onFill={(what) => setFilling(what && { id: open.id, what })}
               task={open}
             />
           ) : null}
@@ -428,9 +435,6 @@ function Pages({ boards, useSplit }: { boards: Boards; useSplit: UseSplit }) {
       ) : null}
       {dialog?.kind === "delete" ? (
         <DeleteTask onClose={close} task={dialog.task} />
-      ) : null}
-      {dialog?.kind === "link" ? (
-        <LinkDialog onClose={close} task={dialog.task} />
       ) : null}
       <LaneDialogs
         dialog={laneDialog}

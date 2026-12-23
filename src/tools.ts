@@ -73,6 +73,12 @@ const fields = {
     "Assign without telling people. Otherwise they're told in the task's chat.",
   ),
   done_when: text("One line on what finished looks like."),
+  waiting_reason: text(
+    "The task can't go on without this: a question, or what has to come. One line.",
+  ),
+  waiting_for: text(
+    "Whom it waits for: a channel member's name. They're asked in the task's chat. Leave out for something outside the channel.",
+  ),
   blocked_by: texts("Tasks to finish first, by number. Added to those it has."),
   links: texts("Web addresses, such as a pull request. Added to those it has."),
 };
@@ -155,7 +161,7 @@ export const OPERATIONS: readonly Operation[] = [
   ),
   operation(
     "edit",
-    "Change only the fields given. Move a task to In progress before starting; if the finished work needs a look, move it to Review and tell the reviewer. To mark done, use channel_tasks_finish.",
+    "Change only the fields given. Move a task to In progress before starting; if the finished work needs a look, move it to Review and tell the reviewer. If blocked, set waiting_reason (and waiting_for if it's on a channel member); clear both when you resume. To mark done, use channel_tasks_finish.",
     {
       task,
       ...fields,

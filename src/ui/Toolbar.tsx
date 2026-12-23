@@ -1,9 +1,9 @@
-/** Above the tasks: which view, filters, search, display options,
+/** Above the tasks: which view, swimlanes, filters, search, display options,
  * permissions, New. */
 import * as React from "react";
 import { isFiltered, NO_FILTERS, toggled } from "../filters.ts";
 import type { LaneType } from "../settings.ts";
-import type { Swimlanes } from "../swimlanes.ts";
+import { SWIMLANES, type Swimlanes } from "../swimlanes.ts";
 import {
   DUE_NAME,
   DuePeriods,
@@ -53,6 +53,12 @@ const SWIMLANES_NAME: Record<Swimlanes, string> = {
   priority: "Priority",
   label: "Label",
 };
+const SWIMLANES_ICON: Record<Swimlanes, React.ReactNode> = {
+  none: <Icon name="none" />,
+  module: <Icon name="module" />,
+  priority: <PriorityBars priority="high" />,
+  label: <Icon name="tag" />,
+};
 const DENSITY_NAME: Record<Display["density"], string> = {
   comfortable: "Comfortable",
   compact: "Compact",
@@ -61,7 +67,7 @@ const DENSITY_NAME: Record<Display["density"], string> = {
 /** One display option's choices, in place of the menu that led to them. */
 function OptionChoices({ option }: { option: Option }) {
   const [display, setDisplay] = useDisplay();
-  const choices = <K extends "swimlanes" | "density" | "doneWindow">(
+  const choices = <K extends "density" | "doneWindow">(
     key: K,
     names: Record<Display[K], string>,
   ) =>
@@ -88,20 +94,13 @@ function OptionChoices({ option }: { option: Option }) {
           {FIELD_NAME[field]}
         </MenuItem>
       ));
-    case "Swimlanes":
-      return choices("swimlanes", SWIMLANES_NAME);
     case "Density":
       return choices("density", DENSITY_NAME);
     case "Done lanes show":
       return choices("doneWindow", DONE_NAME);
   }
 }
-const OPTIONS = [
-  "Show on cards",
-  "Swimlanes",
-  "Density",
-  "Done lanes show",
-] as const;
+const OPTIONS = ["Show on cards", "Density", "Done lanes show"] as const;
 type Option = (typeof OPTIONS)[number];
 
 function DisplayOptions({ onArchived }: { onArchived(): void }) {
@@ -142,7 +141,7 @@ function DisplayOptions({ onArchived }: { onArchived(): void }) {
       ))}
       <MenuLine />
       <MenuItem icon="archive" onSelect={onArchived}>
-        {board.can("deleteTasks") ? "Archived and deleted…" : "Archived tasks…"}
+        {board.can("deleteTasks") ? "Archived / Deleted" : "Archived"}
       </MenuItem>
     </>
   );
@@ -184,22 +183,29 @@ export function Toolbar({
       </button>
     </Hint>
   );
+  /** One of several, of which one is always on. */
+  const choice = (
+    icon: React.ReactNode,
+    label: string,
+    on: boolean,
+    change: Partial<Display>,
+  ) => (
+    <Hint below key={label} text={label}>
+      <button
+        aria-label={label}
+        aria-pressed={on}
+        onClick={() => setDisplay(change)}
+        type="button"
+      >
+        {icon}
+      </button>
+    </Hint>
+  );
   const view = (
     name: Layout | "overview",
     label: string,
     change: Partial<Display>,
-  ) => (
-    <Hint below text={label}>
-      <button
-        aria-label={label}
-        aria-pressed={shown === name}
-        onClick={() => setDisplay(change)}
-        type="button"
-      >
-        <Icon name={name} />
-      </button>
-    </Hint>
-  );
+  ) => choice(<Icon name={name} />, label, shown === name, change);
   return (
     <div className="cht-head">
       <span className="cht-layouts">
@@ -213,6 +219,18 @@ export function Toolbar({
           overview: false,
         })}
       </span>
+      {shown === "kanban" ? (
+        <span className="cht-layouts">
+          {SWIMLANES.map((by) =>
+            choice(
+              SWIMLANES_ICON[by],
+              `Swimlanes - ${SWIMLANES_NAME[by]}`,
+              display.swimlanes === by,
+              { swimlanes: by },
+            ),
+          )}
+        </span>
+      ) : null}
       {overview ? null : (
         <>
           <Hint below text={display.filters ? "Hide filters" : "Show filters"}>
@@ -262,7 +280,7 @@ export function Toolbar({
             type="button"
           >
             <Icon name="plus" size={14} />
-            {wide ? "New task" : <span>New</span>}
+            <span>{wide ? "New task" : "New"}</span>
           </button>
         ) : null}
       </span>

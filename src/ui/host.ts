@@ -40,6 +40,13 @@ export type HostUi = Readonly<{
     checked: boolean;
     onCheckedChange(checked: boolean): void;
   }>;
+  Input: ComponentType<{
+    "aria-label": string;
+    value: string;
+    onValueChange(value: string): void;
+    placeholder?: string;
+    maxLength?: number;
+  }>;
   Select: ComponentType<{
     label: string;
     value: string;
@@ -52,8 +59,7 @@ export type HostUi = Readonly<{
     value: string;
     onValueChange(value: string): void;
     label: string;
-    variant?: "segmented";
-    size?: "sm" | "md";
+    variant?: "capsule";
   }>;
   Dialog: ComponentType<{
     open: boolean;

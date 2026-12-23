@@ -16,7 +16,14 @@ import type { Priority, Task } from "../task.ts";
 import { Icon, KindTile, PRIORITY_NAME, PriorityMark } from "./icons.tsx";
 import { type LaneDialog, LaneHead } from "./Lanes.tsx";
 import { Hint, onEscape, useChanges, usePage } from "./page.tsx";
-import { Chips, Faces, LabelDot } from "./parts.tsx";
+import {
+  Chips,
+  Faces,
+  LabelDot,
+  useWaitsForMe,
+  Waits,
+  WaitsLine,
+} from "./parts.tsx";
 import { type CardField, DONE_NAME, useDisplay } from "./view.ts";
 
 export type Column = Readonly<{
@@ -131,6 +138,14 @@ function CardBody({ onRenamed, task }: { onRenamed?: () => void; task: Task }) {
         {shows("assignees") ? <Faces pubkeys={task.assignees} /> : null}
       </span>
       <Title {...(onRenamed ? { onRenamed } : {})} task={task} />
+      <Waits task={task}>
+        {(title, reason) => (
+          <span className="cht-waits">
+            <strong>{title}</strong>
+            <span>{reason}</span>
+          </span>
+        )}
+      </Waits>
       <Chips hidden={hiddenFields} task={task} />
     </>
   );
@@ -165,6 +180,7 @@ function Card({
   task: Task;
 }) {
   const { openTask } = usePage();
+  const waitsForMe = useWaitsForMe();
   // With swimlanes by label, a task has a card for each of its labels.
   const { isDragging, listeners, setNodeRef } = useDraggable({
     id: `${cell} ${task.id}`,
@@ -183,6 +199,7 @@ function Card({
       data-hidden={(isDragging && hidden) || undefined}
       data-selected={selected || undefined}
       data-task={task.id}
+      data-waiting={waitsForMe(task) || undefined}
       ref={setNodeRef}
     >
       <CardBody
@@ -655,6 +672,7 @@ export function List({
   const { board, openTask } = usePage();
   const [adding, setAdding] = React.useState<string>();
   const [{ density }] = useDisplay();
+  const waitsForMe = useWaitsForMe();
   const mayAdd = board.can("addTasks");
   return (
     <div className="cht-list" data-density={density}>
@@ -677,6 +695,7 @@ export function List({
               className="cht-task-row"
               data-selected={task.id === selected || undefined}
               data-task={task.id}
+              data-waiting={waitsForMe(task) || undefined}
               key={task.id}
             >
               <TaskId task={task} />
@@ -686,6 +705,7 @@ export function List({
                   : {})}
                 task={task}
               />
+              <WaitsLine task={task} />
               <Chips task={task} />
               <Faces pubkeys={task.assignees} />
             </div>

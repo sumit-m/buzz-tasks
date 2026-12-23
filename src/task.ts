@@ -24,6 +24,16 @@ export type Kind = (typeof KINDS)[number];
 export const PRIORITIES = ["urgent", "high", "medium", "low", "none"] as const;
 export type Priority = (typeof PRIORITIES)[number];
 
+/** What keeps a task from going on that isn't another task. */
+export type Waiting = Readonly<{
+  /** Whom it waits for; undefined for something outside the channel. */
+  person: string | undefined;
+  /** One line: the question to them, or what has to come. */
+  reason: string;
+  /** Who asked, to hear when it is over. */
+  by: string;
+}>;
+
 /** What a person or agent sets. */
 export type TaskFields = Readonly<{
   title: string;
@@ -45,6 +55,8 @@ export type TaskFields = Readonly<{
   doneWhen: string;
   /** One line on why it is finished. */
   evidence: string;
+  /** Over once the task is finished. */
+  waiting: Waiting | undefined;
   links: readonly Relation[];
   refs: readonly Ref[];
   /** Put away: off the board, with all it had, until restored. */
@@ -80,6 +92,7 @@ export const NEW_TASK: TaskFields = {
   thread: undefined,
   doneWhen: "",
   evidence: "",
+  waiting: undefined,
   links: [],
   refs: [],
   archived: false,
@@ -113,6 +126,12 @@ const isAssignee = (person: JsonObject) => person.role === "assignee";
 const extensions = (content: JsonObject | undefined) =>
   isObject(content?.ext) ? content.ext : {};
 
+function waitingIn(value: unknown): Waiting | undefined {
+  if (!isObject(value) || !text(value.reason).trim()) return undefined;
+  const { by, person, reason } = value;
+  return { person: optional(person), reason: text(reason), by: text(by) };
+}
+
 /** The task in `event`, reading what it can: agents write these by hand. */
 export function taskOf(event: RelayEvent): Task | undefined {
   const content = contentOf(event);
@@ -144,6 +163,7 @@ export function taskOf(event: RelayEvent): Task | undefined {
     thread: optional(content.source),
     doneWhen: text(ours.doneWhen),
     evidence: text(ours.evidence),
+    waiting: waitingIn(ours.waiting),
     links: list(ours.links).flatMap((link) => {
       const kind = RELATIONS.find(
         (name) => isObject(link) && link.kind === name,
@@ -211,6 +231,7 @@ export function taskSnapshot(
     module: task.module,
     doneWhen: task.doneWhen.trim() || undefined,
     evidence: task.evidence.trim() || undefined,
+    waiting: task.waiting,
     links: task.links.length ? task.links : undefined,
     archived: task.archived || undefined,
     finishedAt: task.finishedAt,

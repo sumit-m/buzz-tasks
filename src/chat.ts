@@ -1,8 +1,13 @@
 /** A task's chat, the thread below a message that names the task, for the
  * pages and for agents alike. */
 import type { Board } from "./board.ts";
-import { assignedMessage, chatMessage } from "./links.ts";
-import type { Task } from "./task.ts";
+import {
+  assignedMessage,
+  chatMessage,
+  waitedMessage,
+  waitingMessage,
+} from "./links.ts";
+import type { Task, Waiting } from "./task.ts";
 
 /** Posts in the channel, or in the thread below `root`, and gives the
  * message's id. */
@@ -26,26 +31,76 @@ export async function newChat(
   return thread;
 }
 
-/** Tells people in the task's chat that it is theirs. An agent answers where
- * it was told, so never in the channel. */
-export async function tellAssigned(
+type Told = Readonly<{ pubkey: string; handle: string }>;
+
+/** Tells people something in the task's chat, and gives the message's id. An
+ * agent answers where it was told, so never in the channel. */
+export async function tell(
   board: Board,
   channel: string,
   task: Task,
-  people: readonly Readonly<{ pubkey: string; handle: string }>[],
+  people: readonly Told[],
+  message: string,
   post: Post,
-): Promise<void> {
+): Promise<string> {
   const { thread } = task;
   const root =
     thread && (await board.hasMessage(thread))
       ? thread
       : await newChat(board, channel, task, post);
-  await post(
+  return post(message, {
+    root,
+    mentions: people.map(({ pubkey }) => pubkey),
+  });
+}
+
+/** Tells people that the task is theirs. */
+export const tellAssigned = (
+  board: Board,
+  channel: string,
+  task: Task,
+  people: readonly Told[],
+  post: Post,
+) =>
+  tell(
+    board,
+    channel,
+    task,
+    people,
     assignedMessage(
       people.map(({ handle }) => handle),
       task,
       channel,
     ),
-    { root, mentions: people.map(({ pubkey }) => pubkey) },
+    post,
   );
+
+/** Whom a change to what a task waits for concerns, other than `viewer` who
+ * made it: the one it waits for now, or, once that is over, whoever asked. */
+export function concerned(
+  before: Waiting | undefined,
+  after: Waiting | undefined,
+  viewer: string,
+): string | undefined {
+  const who = after ? after.person : before?.by;
+  const known =
+    !!after &&
+    after.person === before?.person &&
+    after.reason === before?.reason;
+  return who && who !== viewer && !known ? who : undefined;
+}
+
+export function tellWaiting(
+  board: Board,
+  channel: string,
+  task: Task,
+  before: Waiting | undefined,
+  who: Told,
+  post: Post,
+): Promise<string> {
+  const { waiting } = task;
+  const message = waiting
+    ? waitingMessage(who.handle, waiting.reason, task, channel)
+    : waitedMessage(who.handle, before?.reason ?? "", task, channel);
+  return tell(board, channel, task, [who], message, post);
 }

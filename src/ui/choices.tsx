@@ -131,9 +131,10 @@ const includes = (name: string, search: string) =>
 /** The channel's people and agents. As a filter, "" stands for nobody. */
 export function PeopleChoices({
   filter,
+  myself = filter ? "Me" : "Assign to me",
   onChange,
   value,
-}: Choices<string> & { filter?: boolean }) {
+}: Choices<string> & { filter?: boolean; myself?: string }) {
   const { viewer } = usePage();
   const { members } = useMembers();
   const [search, setSearch] = React.useState("");
@@ -165,9 +166,7 @@ export function PeopleChoices({
         placeholder="Search members"
         value={search}
       />
-      {me && found.includes(me)
-        ? item(me, filter ? "Me" : "Assign to me")
-        : null}
+      {me && found.includes(me) ? item(me, myself) : null}
       {filter && !search ? (
         <MenuItem
           checked={value.includes("")}

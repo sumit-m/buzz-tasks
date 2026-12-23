@@ -1,11 +1,19 @@
 /** One task: its fields, notes and history. */
 import * as React from "react";
 import { dayLabel } from "../dates.ts";
+import { isFound } from "../filters.ts";
 import { changesOf, RELATED, refName } from "../history.ts";
-import { addressOf, relationsOf, unlinked } from "../relations.ts";
-import { laneFor } from "../settings.ts";
+import {
+  addressOf,
+  RELATIONS,
+  refOf,
+  relationsOf,
+  unlinked,
+} from "../relations.ts";
+import { isUnfinished, laneFor } from "../settings.ts";
 import type { Task, TaskFields } from "../task.ts";
 import { Chat } from "./Chat.tsx";
+import { PeopleChoices } from "./choices.tsx";
 import {
   Icon,
   KIND_NAME,
@@ -16,6 +24,7 @@ import {
   PriorityMark,
 } from "./icons.tsx";
 import {
+  Hint,
   messageOf,
   onEscape,
   useChanges,
@@ -24,9 +33,9 @@ import {
   usePage,
   usePeople,
 } from "./page.tsx";
-import { Face, LabelDot } from "./parts.tsx";
-import { Menu } from "./popover.tsx";
-import { type Ask, FieldChoices, TaskActions } from "./TaskMenu.tsx";
+import { Face, LabelDot, useWaitsForMe, Waits } from "./parts.tsx";
+import { Menu, useCloseMenu } from "./popover.tsx";
+import { type Ask, FieldChoices, type Form, TaskActions } from "./TaskMenu.tsx";
 
 type FieldName = React.ComponentProps<typeof FieldChoices>["field"];
 
@@ -273,7 +282,339 @@ function Line({
   );
 }
 
-function Links({ onAdd, task }: { onAdd(): void; task: Task }) {
+function PersonChoice({
+  onChoose,
+  person,
+}: {
+  onChoose(person: string | undefined): void;
+  person: string | undefined;
+}) {
+  const close = useCloseMenu();
+  return (
+    <PeopleChoices
+      myself="Me"
+      onChange={(chosen) => {
+        onChoose(chosen.find((one) => one !== person));
+        close();
+      }}
+      value={person ? [person] : []}
+    />
+  );
+}
+
+/** Whom, or what, the task waits for. */
+function WaitForm({ onClose, task }: { onClose(): void; task: Task }) {
+  const { ui, viewer } = usePage();
+  const { person } = useMembers();
+  const { wait } = useChanges();
+  const [who, setWho] = React.useState(task.waiting?.person);
+  const [reason, setReason] = React.useState(task.waiting?.reason ?? "");
+  const [saving, setSaving] = React.useState(false);
+  const form = React.useRef<HTMLFormElement>(null);
+  React.useEffect(() => {
+    form.current?.querySelector("input")?.focus();
+  }, []);
+  const save = async () => {
+    setSaving(true);
+    const saved = await wait(task, {
+      person: who,
+      reason: reason.trim(),
+      by: viewer,
+    });
+    setSaving(false);
+    if (saved) onClose();
+  };
+  return (
+    <form
+      className="cht-panel-form"
+      onKeyDown={onEscape(onClose)}
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (reason.trim() && !saving) void save();
+      }}
+      ref={form}
+    >
+      <span className="cht-link-types">
+        <Menu
+          className="cht-pill"
+          label="Who it waits for"
+          trigger={
+            who ? (
+              <>
+                <Face person={person(who)} />
+                <span className="cht-cut">
+                  {who === viewer ? "Me" : person(who).name}
+                </span>
+              </>
+            ) : (
+              <>
+                <Icon name="user" size={14} />
+                Choose a person (optional)
+              </>
+            )
+          }
+        >
+          <PersonChoice onChoose={setWho} person={who} />
+        </Menu>
+      </span>
+      <div className="cht-link-field">
+        <ui.Input
+          aria-label="What is needed"
+          maxLength={200}
+          onValueChange={setReason}
+          placeholder="What is this task waiting for?"
+          value={reason}
+        />
+        <ui.Button
+          disabled={!reason.trim()}
+          loading={saving}
+          size="sm"
+          type="submit"
+        >
+          {task.waiting ? "Save" : "Set"}
+        </ui.Button>
+      </div>
+      <p className="cht-hint">
+        {!who
+          ? "Pick the channel member it's waiting on. Leave empty if it's waiting on something outside the channel."
+          : who === viewer
+            ? "The task shows in red for you."
+            : `${person(who).name} is asked in the task's chat.`}
+      </p>
+    </form>
+  );
+}
+
+/** Before the task's fields, as it comes before the work. */
+function WaitingNote({ task }: { task: Task }) {
+  const { state, ui, viewer } = usePage();
+  const { person } = useMembers();
+  const { reply } = useChanges();
+  const [text, setText] = React.useState("");
+  const [sending, setSending] = React.useState(false);
+  const mine = useWaitsForMe()(task);
+  const asker = task.waiting?.by ?? "";
+  const answers =
+    mine &&
+    asker !== viewer &&
+    state.roster.has(asker) &&
+    !task.newer &&
+    !state.archived;
+  const send = async () => {
+    setSending(true);
+    if (await reply(task, text.trim())) setText("");
+    setSending(false);
+  };
+  return (
+    <Waits task={task}>
+      {(title, reason) => (
+        <section
+          aria-label="Waiting"
+          className="cht-waiting-note"
+          data-waiting={mine || undefined}
+        >
+          <h3>{title}</h3>
+          <p>{reason}</p>
+          {answers ? (
+            <form
+              className="cht-link-field"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (text.trim() && !sending) void send();
+              }}
+            >
+              <ui.Input
+                aria-label="Reply"
+                onValueChange={setText}
+                placeholder={`Reply to ${person(asker).name}`}
+                value={text}
+              />
+              <ui.Button
+                disabled={!text.trim()}
+                loading={sending}
+                size="sm"
+                type="submit"
+                variant="prominent"
+              >
+                Reply
+              </ui.Button>
+            </form>
+          ) : null}
+        </section>
+      )}
+    </Waits>
+  );
+}
+
+/** What the task waits for among its fields: set, changed and cleared here. */
+function WaitingField({ onEdit, task }: { onEdit(): void; task: Task }) {
+  const { viewer } = usePage();
+  const { person } = useMembers();
+  const { wait } = useChanges();
+  const { waiting } = task;
+  const who = waiting?.person;
+  return (
+    <div className="cht-field">
+      <span className="cht-field-name">
+        <Icon name="hourglass" />
+        Waiting for
+      </span>
+      <span className="cht-value cht-one-line">
+        <button
+          aria-label="Waiting for"
+          className="cht-control"
+          onClick={onEdit}
+          type="button"
+        >
+          {who ? (
+            <>
+              <Face person={person(who)} />
+              <span className="cht-cut">
+                {who === viewer ? "Me" : person(who).name}
+              </span>
+            </>
+          ) : (
+            <span className="cht-cut">{waiting?.reason ?? "None"}</span>
+          )}
+        </button>
+        {waiting ? (
+          <Hint text="Clear">
+            <button
+              aria-label="Clear waiting for"
+              className="cht-small-tool"
+              onClick={() => void wait(task, undefined)}
+              type="button"
+            >
+              <Icon name="x" size={14} />
+            </button>
+          </Hint>
+        ) : null}
+      </span>
+    </div>
+  );
+}
+
+const LINK_TYPES = ["address", ...RELATIONS] as const;
+const RESULTS = 8;
+
+/** To an address, or to another task of the channel. */
+function AddLink({ onClose, task }: { onClose(): void; task: Task }) {
+  const { state, ui } = usePage();
+  const { edit } = useChanges();
+  const names = useNames();
+  const [type, setType] =
+    React.useState<(typeof LINK_TYPES)[number]>("address");
+  const [text, setText] = React.useState("");
+  const [saving, setSaving] = React.useState(false);
+  const form = React.useRef<HTMLFormElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: again for each type
+  React.useEffect(() => {
+    form.current?.querySelector("input")?.focus();
+  }, [type]);
+  const linked = relationsOf(task, state.tasks);
+  const found =
+    type === "address"
+      ? []
+      : state.tasks
+          .filter(
+            (other) =>
+              other.id !== task.id &&
+              !other.archived &&
+              !linked.some(
+                (link) => link.kind === type && link.task === other.id,
+              ) &&
+              isFound(other, text),
+          )
+          .slice(0, RESULTS);
+  const ref = type === "address" ? refOf(text) : undefined;
+  const save = async (changes: Partial<TaskFields>) => {
+    setSaving(true);
+    const saved = await edit(task, changes);
+    setSaving(false);
+    if (saved) onClose();
+  };
+  const toTask = (other: string) => {
+    if (type !== "address")
+      void save({ links: [...task.links, { kind: type, task: other }] });
+  };
+  return (
+    <form
+      className="cht-panel-form cht-add-link"
+      onKeyDown={onEscape(onClose)}
+      onSubmit={(event) => {
+        event.preventDefault();
+        const [first] = found;
+        if (saving) return;
+        if (first && text.trim()) toTask(first.id);
+        if (!ref) return;
+        if (task.refs.some(({ key }) => key === ref.key)) onClose();
+        else void save({ refs: [...task.refs, ref] });
+      }}
+      ref={form}
+    >
+      <span className="cht-link-types">
+        {LINK_TYPES.map((each) => (
+          <button
+            aria-pressed={each === type}
+            className="cht-pill"
+            key={each}
+            onClick={() => setType(each)}
+            type="button"
+          >
+            {each === "address" ? "Link" : RELATED[each]}
+          </button>
+        ))}
+      </span>
+      <div className="cht-link-field">
+        <ui.Input
+          aria-label={type === "address" ? "Address" : "Search tasks"}
+          onValueChange={setText}
+          placeholder={
+            type === "address" ? "https://… or buzz://…" : "Search tasks"
+          }
+          value={text}
+        />
+        {type === "address" ? (
+          <ui.Button disabled={!ref} loading={saving} size="sm" type="submit">
+            <Icon name="plus" size={14} />
+            Add
+          </ui.Button>
+        ) : null}
+      </div>
+      {type === "address" ? (
+        <p className="cht-hint">
+          A web address, or a Buzz link to a message, commit, review or file.
+        </p>
+      ) : (
+        <div>
+          {found.map((other) => (
+            <button
+              className="cht-found-task"
+              disabled={saving}
+              key={other.id}
+              onClick={() => toTask(other.id)}
+              type="button"
+            >
+              <KindMark kind={other.kind} />
+              <span className="cht-cut">{names.task(other.id)}</span>
+            </button>
+          ))}
+          {found.length ? null : <p className="cht-hint">No task matches.</p>}
+        </div>
+      )}
+    </form>
+  );
+}
+
+function Links({
+  adding,
+  onAdding,
+  task,
+}: {
+  adding: boolean;
+  onAdding(on: boolean): void;
+  task: Task;
+}) {
   const { conversation, openTask, session, state } = usePage();
   const { Markdown } = conversation.ui;
   const { edit } = useChanges();
@@ -310,17 +651,21 @@ function Links({ onAdd, task }: { onAdd(): void; task: Task }) {
       action={
         may ? (
           <button
-            aria-label="Add link"
+            aria-expanded={adding}
+            aria-label={adding ? "Cancel link" : "Add link"}
             className="cht-small-tool"
-            onClick={onAdd}
+            onClick={() => onAdding(!adding)}
             type="button"
           >
-            <Icon name="plus" size={14} />
+            <Icon name={adding ? "x" : "plus"} size={14} />
           </button>
         ) : null
       }
       name="Links"
     >
+      {may && adding ? (
+        <AddLink onClose={() => onAdding(false)} task={task} />
+      ) : null}
       {relations.map((relation) => {
         const { kind, task: id } = relation;
         const name = names.task(id);
@@ -383,7 +728,15 @@ const timestamp = (at: number) =>
     timeStyle: "short",
   });
 
-function Details({ onAddLink, task }: { onAddLink(): void; task: Task }) {
+function Details({
+  filling,
+  onFill,
+  task,
+}: {
+  filling: Form | undefined;
+  onFill(form: Form | undefined): void;
+  task: Task;
+}) {
   const { session, state, today, ui } = usePage();
   const { archive } = useChanges();
   const { person } = useMembers();
@@ -392,6 +745,24 @@ function Details({ onAddLink, task }: { onAddLink(): void; task: Task }) {
   const lane = laneFor(state.lanes, task);
   const labels = state.labels.filter(({ id }) => task.labels.includes(id));
   const module = state.modules.find(({ id }) => id === task.module);
+  const waitForm =
+    may && filling === "waiting" ? (
+      <Section
+        action={
+          <button
+            aria-label="Cancel waiting for"
+            className="cht-small-tool"
+            onClick={() => onFill(undefined)}
+            type="button"
+          >
+            <Icon name="x" size={14} />
+          </button>
+        }
+        name="Waiting for"
+      >
+        <WaitForm onClose={() => onFill(undefined)} task={task} />
+      </Section>
+    ) : null;
   return (
     <div className="cht-details">
       <span className="cht-id">
@@ -430,6 +801,7 @@ function Details({ onAddLink, task }: { onAddLink(): void; task: Task }) {
           A newer version of Channel Tasks saved this task. Update to change it.
         </p>
       ) : null}
+      <WaitingNote key={`${task.id} waiting`} task={task} />
       <Field name="Lane" task={task}>
         <LaneMark type={lane.type} />
         <span className="cht-cut">
@@ -477,7 +849,16 @@ function Details({ onAddLink, task }: { onAddLink(): void; task: Task }) {
       <Field name="Module" task={task}>
         {module ? <span className="cht-cut">{module.name}</span> : null}
       </Field>
-      <Links onAdd={onAddLink} task={task} />
+      {may && isUnfinished(lane)
+        ? (waitForm ?? (
+            <WaitingField onEdit={() => onFill("waiting")} task={task} />
+          ))
+        : null}
+      <Links
+        adding={filling === "link"}
+        onAdding={(on) => onFill(on ? "link" : undefined)}
+        task={task}
+      />
       <Line
         hint="What finished looks like…"
         label="Done when"
@@ -591,19 +972,27 @@ const TABS = [
 ] as const;
 
 export function TaskPanel({
+  filling,
   handle,
   onAsk,
+  onFill,
   task,
 }: {
+  /** Its form that is open. */
+  filling: Form | undefined;
   /** Its edge to drag, when it is next to the board and not in its place. */
   handle: React.ReactNode;
   onAsk: Ask;
+  onFill(form: Form | undefined): void;
   task: Task;
 }) {
   const { openTask } = usePage();
   const [tab, setTab] =
     React.useState<(typeof TABS)[number]["name"]>("Details");
   const close = () => openTask(undefined);
+  React.useEffect(() => {
+    if (filling) setTab("Details");
+  }, [filling]);
   return (
     <aside
       aria-label={`Task #${task.number}`}
@@ -654,7 +1043,7 @@ export function TaskPanel({
       </div>
       <div className="cht-panel-body">
         {tab === "Details" ? (
-          <Details onAddLink={() => onAsk("link", task)} task={task} />
+          <Details filling={filling} onFill={onFill} task={task} />
         ) : tab === "Chat" ? (
           <Chat task={task} />
         ) : (

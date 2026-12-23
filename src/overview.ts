@@ -30,6 +30,7 @@ export type Overview = Readonly<{
   count(type: LaneType): number;
   open: number;
   overdue: number;
+  waiting: readonly Task[];
   /** Overdue ones first. */
   dueSoon: readonly Task[];
   /** The latest first. */
@@ -67,6 +68,7 @@ export function overviewOf(
     count: (wanted) => counted.filter(({ type }) => type === wanted).length,
     open: open.length,
     overdue: overdue.length,
+    waiting: open.map(({ task }) => task).filter(({ waiting }) => waiting),
     dueSoon: [...overdue, ...dueIn("week")].sort((a, b) =>
       (a.due ?? "").localeCompare(b.due ?? ""),
     ),

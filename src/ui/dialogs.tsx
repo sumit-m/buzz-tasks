@@ -2,9 +2,6 @@
 import * as React from "react";
 import type { DeletedTask } from "../board.ts";
 import { dayLabel, dayOf } from "../dates.ts";
-import { isFound } from "../filters.ts";
-import { RELATED } from "../history.ts";
-import { RELATIONS, refOf, relationsOf } from "../relations.ts";
 import { ACTIONS, type Action, type Audience } from "../roles.ts";
 import { laneFor } from "../settings.ts";
 import { NEW_TASK, type Task, type TaskFields } from "../task.ts";
@@ -32,7 +29,6 @@ import {
   UNDO_MS,
   useChanges,
   useMembers,
-  useNames,
   usePage,
 } from "./page.tsx";
 import { Face } from "./parts.tsx";
@@ -347,131 +343,6 @@ export function PermissionsDialog({ onClose }: { onClose(): void }) {
   );
 }
 
-const RESULTS = 8;
-const LINK_KINDS = [
-  { value: "address", label: "Link" },
-  ...RELATIONS.map((kind) => ({ value: kind, label: RELATED[kind] })),
-];
-
-/** To an address, or to another task of the channel. */
-export function LinkDialog({ onClose, task }: { onClose(): void; task: Task }) {
-  const { state, ui } = usePage();
-  const { edit } = useChanges();
-  const names = useNames();
-  const [kind, setKind] = React.useState("address");
-  const [address, setAddress] = React.useState("");
-  const [search, setSearch] = React.useState("");
-  const [other, setOther] = React.useState<string>();
-  const [saving, setSaving] = React.useState(false);
-  const relation = RELATIONS.find((name) => name === kind);
-  const ref = refOf(address);
-  const found = state.tasks
-    .filter(
-      (one) => one.id !== task.id && !one.archived && isFound(one, search),
-    )
-    .slice(0, RESULTS);
-  const ready = relation ? !!other : !!ref;
-  const add = async () => {
-    // What was saved since the dialog opened stays.
-    const now = state.tasks.find(({ id }) => id === task.id) ?? task;
-    setSaving(true);
-    const saved =
-      relation && other
-        ? relationsOf(now, state.tasks).some(
-            (one) => one.kind === relation && one.task === other,
-          ) ||
-          (await edit(now, {
-            links: [...now.links, { kind: relation, task: other }],
-          }))
-        : !ref ||
-          now.refs.some(({ key }) => key === ref.key) ||
-          (await edit(now, { refs: [...now.refs, ref] }));
-    setSaving(false);
-    if (saved) onClose();
-  };
-  return (
-    <ui.Dialog
-      actions={
-        <>
-          <ui.Button onClick={onClose} variant="subtle">
-            Cancel
-          </ui.Button>
-          <ui.Button
-            disabled={!ready}
-            loading={saving}
-            onClick={() => void add()}
-            variant="prominent"
-          >
-            Add link
-          </ui.Button>
-        </>
-      }
-      dismissOnOutsideClick={false}
-      onOpenChange={(open) => open || onClose()}
-      open
-      title={<Title icon="link">{`Add link to #${task.number}`}</Title>}
-    >
-      <div className="cht cht-form">
-        <ui.Select
-          label="Kind"
-          onValueChange={setKind}
-          options={LINK_KINDS}
-          value={kind}
-          variant="field"
-        />
-        {relation ? (
-          <>
-            <input
-              aria-label="Search tasks"
-              className="cht-input cht-search"
-              onChange={(event) => {
-                setSearch(event.target.value);
-                setOther(undefined);
-              }}
-              placeholder="Search tasks"
-              value={search}
-            />
-            <div className="cht-found">
-              {found.map((one) => (
-                <button
-                  aria-pressed={one.id === other}
-                  className="cht-found-task"
-                  key={one.id}
-                  onClick={() => setOther(one.id)}
-                  type="button"
-                >
-                  <KindMark kind={one.kind} />
-                  <span className="cht-cut">{names.task(one.id)}</span>
-                </button>
-              ))}
-              {found.length ? null : (
-                <p className="cht-hint">No task matches.</p>
-              )}
-            </div>
-          </>
-        ) : (
-          <>
-            <input
-              aria-label="Address"
-              className="cht-input"
-              onChange={(event) => setAddress(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && ready && !saving) void add();
-              }}
-              placeholder="https://… or buzz://…"
-              value={address}
-            />
-            <p className="cht-hint">
-              A web address, or a Buzz link to a message, commit, review or
-              file.
-            </p>
-          </>
-        )}
-      </div>
-    </ui.Dialog>
-  );
-}
-
 const AWAY = [
   { value: "archived", label: "Archived" },
   { value: "deleted", label: "Deleted" },
@@ -488,26 +359,27 @@ export function ArchivedTasks({ onClose }: { onClose(): void }) {
       open
       title={
         <Title icon="archive">
-          {both ? "Archived and deleted tasks" : "Archived tasks"}
+          {both ? "Archived / Deleted tasks" : "Archived tasks"}
         </Title>
       }
     >
-      <div className="cht cht-archived">
+      <div className="cht cht-away">
         {both ? (
           <ui.Tabs
             items={AWAY}
             label="Archived or deleted"
             onValueChange={setTab}
-            size="sm"
             value={tab}
-            variant="segmented"
+            variant="capsule"
           />
         ) : null}
-        {both && tab === "deleted" ? (
-          <Deleted />
-        ) : (
-          <Archived onClose={onClose} />
-        )}
+        <div className="cht-archived">
+          {both && tab === "deleted" ? (
+            <Deleted />
+          ) : (
+            <Archived onClose={onClose} />
+          )}
+        </div>
       </div>
     </ui.Dialog>
   );

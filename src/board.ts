@@ -579,6 +579,7 @@ export function openBoard(
             ...next,
             lane: lane.id,
             status,
+            waiting: finished ? undefined : next.waiting,
             finishedAt: finished
               ? status === task.status
                 ? (task.finishedAt ?? at)

@@ -14,7 +14,14 @@ import {
   PriorityMark,
 } from "./icons.tsx";
 import { useMembers, usePage } from "./page.tsx";
-import { DueChip, Face, Faces, LabelDot } from "./parts.tsx";
+import {
+  DueChip,
+  Face,
+  Faces,
+  LabelDot,
+  useWaitsForMe,
+  WaitsLine,
+} from "./parts.tsx";
 
 /** Rows of a card's list. */
 const LISTED = 8;
@@ -63,8 +70,9 @@ export function Overview({
   const { state, today, viewer } = usePage();
   const { person } = useMembers();
   const { labels, lanes, modules, tasks } = state;
-  const { count, dueSoon, finished, loads, open, overdue, progress } =
+  const { count, dueSoon, finished, loads, open, overdue, progress, waiting } =
     React.useMemo(() => overviewOf(tasks, lanes, today), [tasks, lanes, today]);
+  const waitsForMe = useWaitsForMe();
   const all = { done: count("done"), total: open + count("done") };
   const rows = (listed: readonly Task[]) =>
     listed
@@ -114,8 +122,29 @@ export function Overview({
       </button>
     );
   };
+  /** The viewer's first, then those that someone else can move on. */
+  const urgency = (task: Task) =>
+    waitsForMe(task) ? 0 : task.waiting?.person ? 1 : 2;
   return (
     <div className="cht-overview">
+      {waiting.length ? (
+        <Group icon="hourglass" title="Waiting">
+          <div className="cht-rows cht-all-waiting">
+            {[...waiting]
+              .sort((a, b) => urgency(a) - urgency(b))
+              .map((task) => (
+                <Row
+                  key={task.id}
+                  onRename={onRename}
+                  renaming={task.id === renaming}
+                  selected={task.id === selected}
+                  task={task}
+                  waiting
+                />
+              ))}
+          </div>
+        </Group>
+      ) : null}
       <div className="cht-numbers">
         <Tile
           mark={<LaneMark type="todo" />}
@@ -296,13 +325,17 @@ function Row({
   renaming,
   selected,
   task,
+  waiting = false,
 }: {
   onRename(id: string | undefined): void;
   renaming: boolean;
   selected: boolean;
   task: Task;
+  /** Says what it waits for. */
+  waiting?: boolean;
 }) {
   const { openTask, state } = usePage();
+  const waitsForMe = useWaitsForMe();
   const open = isUnfinished(laneFor(state.lanes, task));
   return (
     <div
@@ -311,6 +344,7 @@ function Row({
       className="cht-task-row"
       data-selected={selected || undefined}
       data-task={task.id}
+      data-waiting={(waiting && waitsForMe(task)) || undefined}
     >
       <KindTile kind={task.kind} />
       <span className="cht-row-id">
@@ -320,6 +354,7 @@ function Row({
         {...(renaming ? { onRenamed: () => onRename(undefined) } : {})}
         task={task}
       />
+      {waiting ? <WaitsLine task={task} /> : null}
       {open && task.priority !== "none" ? (
         <PriorityMark priority={task.priority} size={14} />
       ) : null}

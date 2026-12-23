@@ -74,12 +74,12 @@ export function Chat({ task }: { task: Task }) {
         }
         description={
           mayStart
-            ? "It posts the task in the channel, without notifying anyone."
+            ? "Starting a chat will post this task to the channel, without notifying anyone."
             : "Whoever may edit tasks can start one."
         }
         frame="none"
         icon={<Icon name="chat" size={24} />}
-        title={thread ? "This chat was deleted" : "No chat yet"}
+        title={thread ? "This chat was deleted" : "No messages yet"}
       />
     </div>
   );

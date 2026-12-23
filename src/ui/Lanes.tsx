@@ -58,7 +58,7 @@ export function LaneHead({
             icon="pencil"
             onSelect={() => onDialog({ kind: "edit", lane })}
           >
-            Edit lane…
+            Edit lane
           </MenuItem>
           {at > 0 ? (
             <MenuItem icon="back" onSelect={() => move(lanes[at - 1])}>
@@ -71,7 +71,7 @@ export function LaneHead({
             </MenuItem>
           ) : null}
           <MenuItem icon="plus" onSelect={() => onDialog({ kind: "add" })}>
-            Add lane…
+            Add lane
           </MenuItem>
           <MenuLine />
           <MenuItem
@@ -79,7 +79,7 @@ export function LaneHead({
             onSelect={() => onDialog({ kind: "delete", lane })}
             tone="danger"
           >
-            Delete lane…
+            Delete lane
           </MenuItem>
         </Menu>
       ) : null}
@@ -130,15 +130,17 @@ function EditLane({ lane, onClose }: { lane?: Lane; onClose(): void }) {
       size="compact"
       title={lane ? "Edit lane" : "Add lane"}
     >
-      <div className="cht cht-form">
-        <input
+      <form
+        className="cht cht-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (name.trim() && !saving) void save();
+        }}
+      >
+        <ui.Input
           aria-label="Name"
-          className="cht-input"
           maxLength={80}
-          onChange={(event) => setName(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && name.trim()) void save();
-          }}
+          onValueChange={setName}
           placeholder="Name"
           value={name}
         />
@@ -160,7 +162,7 @@ function EditLane({ lane, onClose }: { lane?: Lane; onClose(): void }) {
         <p className="cht-hint">
           Type sets the lane icon and whether tasks count as finished.
         </p>
-      </div>
+      </form>
     </ui.Dialog>
   );
 }

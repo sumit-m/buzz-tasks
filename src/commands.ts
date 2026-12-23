@@ -1,7 +1,7 @@
 /** What an agent can do with a channel's tasks: words in, words out. Nothing
  * here knows what runs the agent or connects it to the relay. */
 import type { Board } from "./board.ts";
-import { type Post, tellAssigned } from "./chat.ts";
+import { concerned, type Post, tellAssigned, tellWaiting } from "./chat.ts";
 import { type Filters, matches, NO_FILTERS } from "./filters.ts";
 import { linkTo, taskIn } from "./links.ts";
 import { DUES } from "./overview.ts";
@@ -16,7 +16,13 @@ import {
 } from "./relations.ts";
 import type { Action } from "./roles.ts";
 import { isUnfinished, laneFor, named, sameName } from "./settings.ts";
-import { KINDS, PRIORITIES, type Task, type TaskFields } from "./task.ts";
+import {
+  KINDS,
+  PRIORITIES,
+  type Task,
+  type TaskFields,
+  type Waiting,
+} from "./task.ts";
 
 /** One agent at one channel's board. */
 export type Desk = Readonly<{
@@ -43,6 +49,9 @@ export const EMPTIED = {
   module: { module: undefined },
   assigned_to: { assignees: [] },
   done_when: { doneWhen: "" },
+  // Either ends it.
+  waiting_reason: { waiting: undefined },
+  waiting_for: { waiting: undefined },
 } satisfies Record<string, Partial<TaskFields>>;
 
 const LISTED = 100;
@@ -177,6 +186,23 @@ async function membersNamed(
   return [...new Set(found)];
 }
 
+const REASON_LENGTH = 200;
+async function waitingIn(desk: Desk, args: Args): Promise<Waiting | undefined> {
+  const who = text(args, "waiting_for");
+  const reason = text(args, "waiting_reason");
+  if (!reason) {
+    if (who)
+      throw new Error("Give waiting_reason: one line on what is needed.");
+    return undefined;
+  }
+  if (reason.length > REASON_LENGTH)
+    throw new Error(
+      `Keep waiting_reason to ${REASON_LENGTH} characters. The rest can go in the task's chat.`,
+    );
+  const [person] = who ? await membersNamed(desk, [who]) : [];
+  return { person, reason: named(reason), by: desk.viewer };
+}
+
 /** The fields given, by their names in the channel. */
 async function fieldsIn(
   desk: Desk,
@@ -185,7 +211,7 @@ async function fieldsIn(
 ): Promise<Partial<TaskFields>> {
   const { labels, lanes, modules } = desk.board.snapshot();
   const cleared = (texts(args, "clear") ?? []).map((name) =>
-    oneOf("field to clear", Object.keys(EMPTIED), name),
+    oneOf("field to clear", Object.keys(EMPTIED), name.replaceAll("-", "_")),
   );
   const title = text(args, "title");
   const notes = text(args, "notes");
@@ -200,6 +226,7 @@ async function fieldsIn(
   const module = text(args, "module");
   const assigned = texts(args, "assigned_to");
   const doneWhen = text(args, "done_when");
+  const waiting = await waitingIn(desk, args);
   const links = texts(args, "blocked_by")?.map(
     (task): Relation => ({
       kind: "blockedBy",
@@ -236,6 +263,7 @@ async function fieldsIn(
     }),
     ...(assigned && { assignees: await membersNamed(desk, assigned) }),
     ...(doneWhen && { doneWhen }),
+    ...(waiting && { waiting }),
     ...(links && {
       links: [
         ...was.links,
@@ -262,6 +290,11 @@ const calling =
   (pubkey: string) =>
     pubkey === viewer ? "you" : (names.get(pubkey) ?? pubkey.slice(0, 8));
 
+const waitsFor = (
+  { person, reason }: Waiting,
+  name: (pubkey: string) => string,
+) => `waiting for ${person ? `${name(person)}: ` : ""}${reason}`;
+
 /** One task on one line. */
 function lineOf(
   { board, today }: Desk,
@@ -276,6 +309,7 @@ function lineOf(
     task.due ? `due ${task.due}` : "",
     task.due && task.due < today && isUnfinished(lane) ? "overdue" : "",
     blockedTasks(tasks, lanes).has(task.id) ? "blocked" : "",
+    task.waiting ? (person ? waitsFor(task.waiting, person) : "waiting") : "",
     task.archived ? "archived" : "",
   ].filter(Boolean);
   const title = task.title.replace(/\s+/g, " ");
@@ -332,7 +366,12 @@ export const list: Command = async (desk, args) => {
   const shown = found.slice(0, LISTED);
   const person = calling(
     desk,
-    await desk.names(shown.flatMap(({ assignees }) => assignees)),
+    await desk.names(
+      shown.flatMap(({ assignees, waiting }) => [
+        ...assignees,
+        ...(waiting?.person ? [waiting.person] : []),
+      ]),
+    ),
   );
   return [
     shown.map((task) => lineOf(desk, task, person)).join("\n") ||
@@ -363,9 +402,14 @@ export const show: Command = async (desk, args) => {
   const { labels, modules, tasks } = board.snapshot();
   const task = taskGiven(desk, args);
   read.set(task.id, task);
+  const { waiting } = task;
   const person = calling(
     desk,
-    await desk.names([...task.assignees, task.createdBy]),
+    await desk.names([
+      ...task.assignees,
+      task.createdBy,
+      ...(waiting ? [waiting.by, waiting.person ?? ""] : []).filter(Boolean),
+    ]),
   );
   const nameOf = (
     id: string,
@@ -374,6 +418,11 @@ export const show: Command = async (desk, args) => {
   const relations = relationsOf(task, tasks);
   const lines: [string, string | undefined][] = [
     ["Assigned to", task.assignees.map(person).join(", ") || "nobody"],
+    [
+      "Waiting for",
+      waiting &&
+        `${waiting.person ? `${person(waiting.person)}: ` : ""}${waiting.reason} (asked by ${person(waiting.by)})`,
+    ],
     ["Done when", task.doneWhen],
     ["Why it's done", task.evidence],
     ["Labels", task.labels.flatMap((id) => nameOf(id, labels) ?? []).join()],
@@ -439,28 +488,49 @@ function refuseTwin(desk: Desk, title: string, confirmed: boolean) {
     );
 }
 
-/** Tells those a task was newly given to; what came of it, in words. */
+/** Tells those a task was newly given to, and whom it waits for or waited;
+ * what came of it, in words. */
 async function tell(
   desk: Desk,
   args: Args,
   task: Task,
-  before: readonly string[],
+  before: Pick<Task, "assignees" | "waiting">,
 ): Promise<string> {
-  const others = task.assignees.filter(
-    (pubkey) => pubkey !== desk.viewer && !before.includes(pubkey),
-  );
-  if (!others.length || args.without_notifying === true) return "";
-  const names = await desk.names(others);
-  const people = others.map((pubkey) => ({
+  const { board, channel, post, viewer } = desk;
+  const given =
+    args.without_notifying === true
+      ? []
+      : task.assignees.filter(
+          (pubkey) => pubkey !== viewer && !before.assignees.includes(pubkey),
+        );
+  const asked = concerned(before.waiting, task.waiting, viewer);
+  const waits = asked && board.snapshot().roster.has(asked) ? asked : undefined;
+  if (!given.length && !waits) return "";
+  const names = await desk.names([...given, ...(waits ? [waits] : [])]);
+  const toldOf = (pubkey: string) => ({
     pubkey,
     handle: names.get(pubkey) ?? pubkey.slice(0, 8),
-  }));
-  const told = people.map(({ handle }) => handle).join(", ");
+  });
+  const people = given.map(toldOf);
+  const everyone = [...people, ...(waits ? [toldOf(waits)] : [])];
+  const told = [...new Set(everyone.map(({ handle }) => handle))].join(", ");
   try {
-    await tellAssigned(desk.board, desk.channel, task, people, desk.post);
+    // The first message may start the chat, which the second then finds.
+    if (people.length) await tellAssigned(board, channel, task, people, post);
+    if (waits) {
+      const now = board.snapshot().tasks.find(({ id }) => id === task.id);
+      await tellWaiting(
+        board,
+        channel,
+        { ...task, thread: now?.thread ?? task.thread },
+        before.waiting,
+        toldOf(waits),
+        post,
+      );
+    }
     return `Told ${told} in the task's chat.`;
   } catch {
-    return `Assigned, but the message to ${told} couldn't be sent.`;
+    return `Saved, but the message to ${told} couldn't be sent.`;
   }
 }
 
@@ -473,7 +543,7 @@ export const add: Command = async (desk, args) => {
   return [
     `Added ${lineOf(desk, task)}`,
     linkTo({ channel: desk.channel, task: task.id }),
-    await tell(desk, args, task, []),
+    await tell(desk, args, task, { assignees: [], waiting: undefined }),
   ]
     .filter(Boolean)
     .join("\n");
@@ -482,6 +552,7 @@ export const add: Command = async (desk, args) => {
 const FIELD: Partial<Record<keyof TaskFields, string>> = {
   kind: "type",
   doneWhen: "done when",
+  waiting: "waiting for",
 };
 /** Saves over what the agent last read of the task: what others changed since
  * stays, and what both changed is refused. */
@@ -511,7 +582,9 @@ async function save(
       ? laneFor(lanes, theirs).name
       : field === "module"
         ? modules.find(({ id }) => id === theirs.module)?.name
-        : theirs[field];
+        : field === "waiting"
+          ? theirs.waiting?.reason
+          : theirs[field];
   throw new Error(
     [
       `Not saved: someone else changed #${theirs.number} since you read it. It now has:`,
@@ -527,10 +600,7 @@ export const edit: Command = async (desk, args) => {
   allow(desk, "editTasks");
   const before = taskGiven(desk, args);
   const task = await save(desk, before, (base) => fieldsIn(desk, args, base));
-  return [
-    `Saved ${lineOf(desk, task)}`,
-    await tell(desk, args, task, before.assignees),
-  ]
+  return [`Saved ${lineOf(desk, task)}`, await tell(desk, args, task, before)]
     .filter(Boolean)
     .join("\n");
 };
