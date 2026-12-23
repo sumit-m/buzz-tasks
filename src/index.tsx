@@ -1,8 +1,11 @@
 /** The plugin: a button in each channel's header opens its tasks in a tab,
- * which can be moved to the centre, and chats show tasks as cards. */
+ * which can be moved to the centre, chats show tasks as cards, and agents get
+ * tools to work with them. */
 import * as React from "react";
+import { hasTasks } from "./board.ts";
 import { createBoards } from "./boards.ts";
 import { channelOfTab, PAGE, type Place, placeOf, tabOf } from "./links.ts";
+import { type Agents, addTools } from "./tools.ts";
 import { chatParts } from "./ui/cards.tsx";
 import type { Conversation, HostUi, Relay, UseSplit } from "./ui/host.ts";
 import { Icon } from "./ui/icons.tsx";
@@ -50,6 +53,11 @@ type Context = Readonly<{
     get(name: "conversationFocus"): ConversationFocus | undefined;
   }>;
   effect(start: () => () => void): void;
+  /** Runs `start` where, and while, those services are there. */
+  inject(
+    services: readonly ["agents"],
+    start: (scope: Readonly<{ agents: Agents }>) => void,
+  ): void;
 }>;
 
 export function apply(ctx: Context) {
@@ -134,10 +142,10 @@ export function apply(ctx: Context) {
   conversation.registerMessage(chat.message);
   conversation.registerLink(chat.link);
   conversation.registerLinkPreview(chat.preview);
+  ctx.inject(["agents"], ({ agents }) => addTools(agents));
 }
 
 const noChannels = () => () => {};
-const WITH_TASKS = new Set(["stream", "forum"]);
 
 /** Not in direct messages, nor in archived channels, where the app opens no
  * tabs. */
@@ -159,9 +167,7 @@ function OpenTasks({
     session?.channels.subscribeList ?? noChannels,
     () => {
       const about = session?.channels.get?.(channel);
-      return (
-        !!about && !about.archived && WITH_TASKS.has(about.channelType ?? "")
-      );
+      return !!about && !about.archived && hasTasks(about.channelType);
     },
   );
   if (!offered) return null;

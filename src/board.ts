@@ -85,7 +85,13 @@ export type BoardState = Readonly<{
   /** The viewer's; undefined for someone who hasn't joined. */
   role: Role | undefined;
   archived: boolean;
+  /** False in direct messages, among others. */
+  hasTasks: boolean;
 }>;
+
+/** Whether channels of that type have tasks. */
+export const hasTasks = (channelType: string | undefined) =>
+  channelType === "stream" || channelType === "forum";
 
 type ModuleFields = Partial<Omit<Module, "id">>;
 export type EditResult =
@@ -138,6 +144,7 @@ export function openBoard(
     roster: new Map(),
     role: undefined,
     archived: false,
+    hasTasks: true,
   };
   const set = (change: Partial<BoardState>) => {
     if (closed.signal.aborted) return;
@@ -372,6 +379,7 @@ export function openBoard(
       roster,
       role: roster.get(viewer),
       archived: !!about && tag(about, "archived") === "true",
+      hasTasks: hasTasks((about && tag(about, "t")) ?? "stream"),
     });
   }
   let retrying: ReturnType<typeof setTimeout> | undefined;

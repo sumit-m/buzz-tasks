@@ -2,7 +2,7 @@
  * way to run a change and tell when it fails. */
 import * as React from "react";
 import type { Board, BoardState, EditResult } from "../board.ts";
-import { assignedMessage, chatMessage } from "../links.ts";
+import { newChat, type Post, tellAssigned } from "../chat.ts";
 import { laneFor } from "../settings.ts";
 import { PLUGIN_ID, type Task, type TaskFields } from "../task.ts";
 import type { Conversation, HostUi, PageSession } from "./host.ts";
@@ -209,34 +209,21 @@ export function useChanges() {
   };
   const edit = (task: Task, changes: Partial<TaskFields>): Promise<boolean> =>
     attempt(async () => settle(await board.editTask(task, changes), changes));
-  /** Posts the task in the channel and makes the thread below it its chat,
-   * unless someone started one meanwhile. */
-  const newChat = async (task: Task): Promise<string> => {
-    const thread = session.messages?.send(channel, chatMessage(task, channel));
-    if (!thread || !(await board.messageArrives(thread)))
-      throw new Error("The message couldn't be sent.");
-    if (board.can("editTasks")) await board.editTask(task, { thread });
-    return thread;
+  const post: Post = async (content, to) => {
+    const id = to
+      ? session.messages?.reply(channel, to.root, content, to.mentions)
+      : session.messages?.send(channel, content);
+    if (!id) throw new Error("The message couldn't be sent.");
+    return id;
   };
-  const startChat = (task: Task) => attempt(() => newChat(task));
-  /** Tells people other than the viewer, in the task's chat, that it is
-   * theirs. An agent answers where it was told, so never in the channel. */
+  const startChat = (task: Task) =>
+    attempt(() => newChat(board, channel, task, post));
+  /** Tells people other than the viewer that the task is theirs. */
   const tell = async (task: Task, pubkeys: readonly string[]) => {
-    const others = pubkeys.filter((pubkey) => pubkey !== viewer);
+    const others = pubkeys.filter((pubkey) => pubkey !== viewer).map(person);
     if (!others.length) return;
-    const names = others.map((pubkey) => person(pubkey).handle);
     try {
-      const { thread } = task;
-      const chat =
-        thread && (await board.hasMessage(thread))
-          ? thread
-          : await newChat(task);
-      session.messages?.reply(
-        channel,
-        chat,
-        assignedMessage(names, task, channel),
-        others,
-      );
+      await tellAssigned(board, channel, task, others, post);
     } catch {
       failed(new Error("Assigned, but the message couldn't be sent."));
     }

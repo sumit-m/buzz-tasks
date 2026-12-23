@@ -2,6 +2,8 @@
  * has a channel and people of its own, all removed at the end.
  *
  *   BUZZ_TEST_RELAY=https://… BUZZ_TEST_OWNER_KEY=<hex> node test/live/check.ts
+ *
+ * Names of checks after it, such as `agents lanes`, run only those.
  */
 import { type Board, openBoard, TYPE } from "../../src/board.ts";
 import { refusalOf } from "../../src/host.ts";
@@ -15,7 +17,14 @@ import {
   revision,
 } from "../../src/record.ts";
 import { laneFor } from "../../src/settings.ts";
-import { type Person, pause, relayKey, testChannel } from "./relay.ts";
+import { TOOLS } from "../../src/tools.ts";
+import {
+  agentClient,
+  type Person,
+  pause,
+  relayKey,
+  testChannel,
+} from "./relay.ts";
 
 const relay = await relayKey();
 
@@ -441,17 +450,103 @@ async function lanes() {
   }
 }
 
+/** Agents with the plugin's tools, as they run in Buzz Desktop. */
+async function agents() {
+  const channel = await testChannel();
+  try {
+    const [bo, kit, mia, outsider] = await Promise.all([
+      channel.person("bot"),
+      channel.person("bot"),
+      channel.person("member"),
+      channel.person(),
+    ]);
+    const as =
+      (person: Person) =>
+      (name: string, args: Record<string, unknown> = {}) => {
+        const tool = TOOLS.find((one) => one.name === `channel_tasks_${name}`);
+        if (!tool) throw new Error(`No tool ${name}`);
+        return tool.call(agentClient(person), { channel: channel.id }, args);
+      };
+    const board = await opened(mia, channel.id);
+    const added = await Promise.all([
+      as(bo)("add", { title: "Check the backup log" }),
+      as(kit)("add", { title: "Write release notes" }),
+    ]);
+    check(
+      "two agents adding at once get two numbers",
+      added
+        .map((said) => said.slice(0, 8))
+        .sort()
+        .join() === "Added #1,Added #2",
+      added,
+    );
+    await refused(
+      "an agent can't add one there already",
+      as(kit)("add", { title: "check the backup log" }),
+    );
+    await Promise.all([
+      as(bo)("edit", { task: "1", lane: "In progress" }),
+      as(kit)("edit", { task: "1", priority: "high" }),
+    ]);
+    await until("two agents' edits at once are both there", () => {
+      const task = board.snapshot().tasks.find(({ number }) => number === 1);
+      return task?.lane === "doing" && task.priority === "high";
+    });
+    const said = await as(bo)("edit", {
+      task: "1",
+      assigned_to: [mia.pubkey, "me"],
+    });
+    check("assigning tells the other person", /^Told /m.test(said), said);
+    await until(
+      "in the chat it started",
+      () => !!board.snapshot().tasks.find(({ number }) => number === 1)?.thread,
+    );
+    const chat = board.snapshot().tasks.find(({ number }) => number === 1);
+    const messages = await mia.read([
+      { kinds: [9], "#h": [channel.id], limit: 10 },
+    ]);
+    check(
+      "with one message there that mentions them",
+      messages.length === 2 &&
+        messages.some(
+          ({ tags }) =>
+            tags.some(([name, id]) => name === "e" && id === chat?.thread) &&
+            tags.some(([name, who]) => name === "p" && who === mia.pubkey),
+        ),
+      messages,
+    );
+    await as(bo)("finish", { task: "1", evidence: "All there" });
+    await until(
+      "it is done for everyone",
+      () =>
+        board.snapshot().tasks.find(({ number }) => number === 1)?.status ===
+        "done",
+    );
+    await refused("an agent can't delete", as(bo)("delete", { task: "1" }));
+    await channel.setRole(bo.pubkey, "admin");
+    await as(bo)("delete", { task: "1" });
+    await until(
+      "as an admin it can",
+      () => board.snapshot().tasks.length === 1,
+    );
+    await refused("an outsider's agent sees nothing", as(outsider)("list"));
+    board.close();
+  } finally {
+    await channel.remove();
+  }
+}
+
 const slow = setTimeout(() => {
   console.log("FAIL stopped after 100 s");
   process.exit(1);
 }, 100_000);
-for (const result of await Promise.allSettled([
-  together(),
-  roles(),
-  permissions(),
-  attacks(),
-  lanes(),
-]))
+const all = { together, roles, permissions, attacks, lanes, agents };
+const wanted = process.argv.slice(2);
+for (const result of await Promise.allSettled(
+  Object.entries(all).map(([name, run]) =>
+    !wanted.length || wanted.includes(name) ? run() : undefined,
+  ),
+))
   if (result.status === "rejected") check("finished", false, result.reason);
 clearTimeout(slow);
 console.log(failed ? `${failed} failed` : "all ok");

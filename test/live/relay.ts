@@ -9,6 +9,7 @@ import {
   type VerifiedEvent,
 } from "nostr-tools/pure";
 import { hexToBytes } from "nostr-tools/utils";
+import type { AgentClient } from "../../src/agent.ts";
 
 const url = process.env.BUZZ_TEST_RELAY ?? "https://localhost:8443";
 const ownerHex = process.env.BUZZ_TEST_OWNER_KEY;
@@ -20,6 +21,11 @@ export type Person = Readonly<{
   sign(event: Omit<EventTemplate, "created_at">): VerifiedEvent;
   publish(event: VerifiedEvent): Promise<string | undefined>;
   read(filters: readonly object[]): Promise<VerifiedEvent[]>;
+  /** Sends `body` to one of the relay's HTTP endpoints. */
+  post(
+    path: string,
+    body: string,
+  ): Promise<Readonly<{ status: number; text: string }>>;
   subscribe(
     filter: object,
     on: {
@@ -81,9 +87,32 @@ async function connect(secret: Uint8Array): Promise<Person> {
       }
     };
   });
+  const post: Person["post"] = async (path, body) => {
+    const proof = sign({
+      kind: 27235,
+      content: "",
+      tags: [
+        ["u", `${url}${path}`],
+        ["method", "POST"],
+        ["payload", createHash("sha256").update(body).digest("hex")],
+        // Two equal requests in one second would be one proof, used twice.
+        ["nonce", randomUUID()],
+      ],
+    });
+    const response = await fetch(`${url}${path}`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Nostr ${Buffer.from(JSON.stringify(proof)).toString("base64")}`,
+      },
+      body,
+    });
+    return { status: response.status, text: await response.text() };
+  };
   return {
     pubkey: getPublicKey(secret),
     sign,
+    post,
     async publish(event) {
       for (;;) {
         const refusal = await new Promise<string | undefined>((done) => {
@@ -96,28 +125,8 @@ async function connect(secret: Uint8Array): Promise<Person> {
       }
     },
     async read(filters) {
-      const body = JSON.stringify(filters);
-      const proof = sign({
-        kind: 27235,
-        content: "",
-        tags: [
-          ["u", `${url}/query`],
-          ["method", "POST"],
-          ["payload", createHash("sha256").update(body).digest("hex")],
-          // Two equal reads in one second would be one proof, used twice.
-          ["nonce", randomUUID()],
-        ],
-      });
-      const response = await fetch(`${url}/query`, {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          authorization: `Nostr ${Buffer.from(JSON.stringify(proof)).toString("base64")}`,
-        },
-        body,
-      });
-      const text = await response.text();
-      if (!response.ok) throw new Error(`${response.status} ${text}`);
+      const { status, text } = await post("/query", JSON.stringify(filters));
+      if (status !== 200) throw new Error(`${status} ${text}`);
       const answer = JSON.parse(text);
       return answer.events ?? answer;
     },
@@ -130,6 +139,49 @@ async function connect(secret: Uint8Array): Promise<Person> {
       };
     },
     close: () => ws.close(),
+  };
+}
+
+/** What Buzz Desktop hands to a tool that `person`, an agent, calls: requests
+ * over HTTP, and its own words around the relay's. */
+export function agentClient(person: Person): AgentClient & { key: string } {
+  const reasonOf = (status: number, text: string) => {
+    try {
+      const { error, message } = JSON.parse(text);
+      return message ?? error ?? `status ${status}`;
+    } catch {
+      return `status ${status}`;
+    }
+  };
+  return {
+    pubkey: person.pubkey,
+    key: person.pubkey,
+    relayAuthorLookup: relayKey,
+    async query(filters) {
+      const { status, text } = await person.post(
+        "/query",
+        JSON.stringify(filters),
+      );
+      if (status !== 200)
+        throw new Error(
+          `The community refused the agent read: ${reasonOf(status, text)}`,
+        );
+      return JSON.parse(text);
+    },
+    async publish(template) {
+      const event = person.sign(template);
+      const { status, text } = await person.post(
+        "/events",
+        JSON.stringify(event),
+      );
+      if (status !== 200)
+        throw new Error(
+          `The community refused the agent event: ${reasonOf(status, text)}`,
+        );
+      const receipt = JSON.parse(text);
+      if (!receipt.accepted) throw new Error(receipt.message);
+      return event;
+    },
   };
 }
 

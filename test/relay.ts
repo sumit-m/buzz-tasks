@@ -1,5 +1,6 @@
 /** A relay in memory with NIP-AR's rules: one winner per revision, reads and
  * writes by channel role, live sets of current records. */
+import type { AgentClient } from "../src/agent.ts";
 import type { LiveSet, Port } from "../src/port.ts";
 import {
   type EventTemplate,
@@ -25,6 +26,7 @@ export function fakeRelay(owner = "olive") {
   const members = new Set<() => void>();
   let clock = 1_000;
   let archived = false;
+  let type = "stream";
   /** How many of the next requests are over the relay's rate limit. */
   let over = 0;
   let limit = Number.POSITIVE_INFINITY;
@@ -81,7 +83,10 @@ export function fakeRelay(owner = "olive") {
           kind: 39000,
           created_at: clock,
           content: "",
-          tags: [["archived", String(archived)]],
+          tags: [
+            ["archived", String(archived)],
+            ["t", type],
+          ],
         },
       ];
     if (filter.artifact === "head")
@@ -141,6 +146,44 @@ export function fakeRelay(owner = "olive") {
     archive() {
       archived = true;
       for (const listener of members) listener();
+    },
+    set channelType(value: string) {
+      type = value;
+    },
+    /** Messages in the channel, as posted. */
+    messages: () => log.filter(({ kind }) => kind === 9),
+    /** What Buzz Desktop hands to a tool that `who` calls. */
+    client(who: string): AgentClient & { key: string } {
+      const port = this.port(who);
+      const { signal } = new AbortController();
+      return {
+        pubkey: who,
+        key: `${who}@relay`,
+        relayAuthor: "relay",
+        async query([filter = {}]) {
+          if (!(filter.kinds as number[]).includes(0))
+            return port.read(filter, signal);
+          return (filter.authors as string[]).map((pubkey) => ({
+            id: `profile-${pubkey}`,
+            pubkey,
+            kind: 0,
+            created_at: clock,
+            content: JSON.stringify({
+              name: pubkey.replace(/^./, (first) => first.toUpperCase()),
+            }),
+            tags: [],
+          }));
+        },
+        async publish(template) {
+          if (template.kind === 9) return record(who, template);
+          const { event, message, refusal } = await port.save(template, signal);
+          if (refusal)
+            throw new Error(
+              `The community refused the agent event: ${message}`,
+            );
+          return event;
+        },
+      };
     },
     port(viewer: string): Port {
       return {
