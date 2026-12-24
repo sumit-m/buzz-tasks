@@ -1,0 +1,178 @@
+/** Small pieces several pages show. */
+import * as React from "react";
+import { dayLabel } from "../dates.ts";
+import type { Label, Lanes } from "../settings.ts";
+import { isUnfinished, laneFor } from "../settings.ts";
+import type { Task } from "../task.ts";
+import { Icon } from "./icons.tsx";
+import { Hint, type Person, useMembers, usePage } from "./page.tsx";
+import type { CardField } from "./view.ts";
+
+const TINTS = ["blue", "green", "yellow", "purple", "orange", "teal", "indigo"];
+const tintOf = (pubkey: string) =>
+  TINTS[Number.parseInt(pubkey.slice(0, 6), 16) % TINTS.length];
+
+export function Face({
+  hint = false,
+  person,
+}: {
+  /** For where the name isn't beside it. */
+  hint?: boolean;
+  person: Person;
+}) {
+  const { agent, name, picture, pubkey } = person;
+  const [broken, setBroken] = React.useState<string>();
+  const face = (
+    <span
+      aria-hidden="true"
+      className="cht-face"
+      data-agent={agent || undefined}
+      data-color={tintOf(pubkey)}
+    >
+      {picture && picture !== broken ? (
+        <img alt="" onError={() => setBroken(picture)} src={picture} />
+      ) : (
+        name.charAt(0).toUpperCase()
+      )}
+    </span>
+  );
+  return hint ? <Hint text={name}>{face}</Hint> : face;
+}
+
+export function Faces({ pubkeys }: { pubkeys: readonly string[] }) {
+  const { person } = useMembers();
+  if (!pubkeys.length) return null;
+  const names = pubkeys.map((pubkey) => person(pubkey).name).join(", ");
+  return (
+    <span aria-label={`Assigned to ${names}`} className="cht-faces" role="img">
+      {pubkeys.slice(0, 3).map((pubkey) => (
+        <Face hint key={pubkey} person={person(pubkey)} />
+      ))}
+      {pubkeys.length > 3 ? (
+        <span className="cht-face">+{pubkeys.length - 3}</span>
+      ) : null}
+    </span>
+  );
+}
+
+export const LabelDot = ({ color }: { color: Label["color"] }) => (
+  <i className="cht-dot" data-color={color} />
+);
+
+export function DueChip({ task }: { task: Task }) {
+  const { state, today } = usePage();
+  if (!task.due) return null;
+  const late = task.due <= today && isUnfinished(laneFor(state.lanes, task));
+  return (
+    <span className="cht-chip" data-late={late || undefined}>
+      <Icon name="calendar" size={12} />
+      {dayLabel(task.due, today)}
+    </span>
+  );
+}
+
+/** Whether `task` can't go on without the viewer. */
+export function useWaitsForMe(): (task: Task) => boolean {
+  const { state, viewer } = usePage();
+  return (task) =>
+    task.waiting?.person === viewer && isWaiting(task, state.lanes);
+}
+const isWaiting = (task: Task, lanes: Lanes) =>
+  !!task.waiting && !task.archived && isUnfinished(laneFor(lanes, task));
+
+/** What `task` waits for, as the viewer reads it. */
+export function Waits({
+  children,
+  task,
+}: {
+  children(title: string, reason: string): React.ReactElement;
+  task: Task;
+}) {
+  const { state, viewer } = usePage();
+  const { person } = useMembers();
+  const { waiting } = task;
+  if (!waiting || !isWaiting(task, state.lanes)) return null;
+  const asker =
+    waiting.by && waiting.by !== viewer ? ` · ${person(waiting.by).name}` : "";
+  return children(
+    waiting.person === viewer
+      ? `Waiting for you${asker}`
+      : waiting.person
+        ? `Waiting for ${person(waiting.person).name}`
+        : "Waiting",
+    waiting.reason,
+  );
+}
+
+/** The same on one line, or an icon where there is no room for it. */
+export const WaitsLine = ({ task }: { task: Task }) => (
+  <Waits task={task}>
+    {(title, reason) => (
+      <Hint text={`${title}: ${reason}`}>
+        <span className="cht-waits-line">
+          <Icon name="hourglass" size={14} />
+          <span className="cht-cut">
+            {title}: {reason}
+          </span>
+        </span>
+      </Hint>
+    )}
+  </Waits>
+);
+
+export function Chips({
+  hidden = [],
+  task,
+}: {
+  hidden?: readonly CardField[];
+  task: Task;
+}) {
+  const { blocked, state } = usePage();
+  const shows = (field: CardField) => !hidden.includes(field);
+  const labels = state.labels.filter(
+    ({ id }) => shows("labels") && task.labels.includes(id),
+  );
+  const module = state.modules.find(
+    ({ id }) => shows("module") && id === task.module,
+  );
+  const [first] = labels;
+  const due = shows("due") && !!task.due;
+  const waits = blocked.has(task.id);
+  if (!due && !labels.length && !module && !waits) return null;
+  return (
+    <span className="cht-chips">
+      {waits ? (
+        <Hint text="Blocked by an unfinished task">
+          <span className="cht-chip" data-blocked>
+            <Icon name="hand" size={12} />
+            <span>Blocked</span>
+          </span>
+        </Hint>
+      ) : null}
+      {due ? <DueChip task={task} /> : null}
+      {first && labels.length > 2 ? (
+        <Hint text={labels.map(({ name }) => name).join(", ")}>
+          <span className="cht-chip">
+            <LabelDot color={first.color} />
+            {labels.length} labels
+          </span>
+        </Hint>
+      ) : (
+        labels.map((label) => (
+          <span className="cht-chip" key={label.id}>
+            <LabelDot color={label.color} />
+            {label.name}
+          </span>
+        ))
+      )}
+      {module ? (
+        <Hint text={module.description}>
+          <span className="cht-chip">
+            <Icon name="module" size={12} />
+            {module.name}
+          </span>
+        </Hint>
+      ) : null}
+    </span>
+  );
+}

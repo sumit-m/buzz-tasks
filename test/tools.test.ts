@@ -1,0 +1,283 @@
+import { afterEach, expect, test, vi } from "vitest";
+import { type Board, openBoard } from "../src/board.ts";
+import { linkTo } from "../src/links.ts";
+import { TOOLS } from "../src/tools.ts";
+import { CHANNEL, fakeRelay } from "./relay.ts";
+
+const open: Board[] = [];
+afterEach(() => {
+  for (const board of open.splice(0)) board.close();
+});
+
+/** Each with a conversation of its own, as reads are kept by conversation. */
+let conversations = 0;
+function channel() {
+  const relay = fakeRelay();
+  relay.setRole("adam", "admin");
+  relay.setRole("mia", "member");
+  relay.setRole("bo", "bot");
+  const agent = (who: string) => {
+    const root = `conversation-${++conversations}`;
+    return (name: string, args: Record<string, unknown> = {}) => {
+      const tool = TOOLS.find((one) => one.name === `channel_tasks_${name}`);
+      if (!tool) throw new Error(`No tool ${name}`);
+      return tool.call(relay.client(who), { channel: CHANNEL, root }, args);
+    };
+  };
+  const person = async (who: string) => {
+    const board = openBoard(relay.port(who));
+    open.push(board);
+    await vi.waitFor(() => expect(board.snapshot().status).toBe("ready"));
+    return board;
+  };
+  return { agent, person, relay };
+}
+const only = (board: Board) => {
+  const [task] = board.snapshot().tasks;
+  if (!task) throw new Error("No task");
+  return task;
+};
+
+test("an agent takes a task from added to done", async () => {
+  const { agent, person } = channel();
+  const [bo, mia] = [agent("bo"), await person("mia")];
+  await bo("add", {
+    title: "Check the backup log",
+    priority: "high",
+    done_when: "Every night is there",
+    links: ["https://example.org/runbook"],
+  });
+  expect(await bo("list")).toContain("#1 [To do] Check the backup log (high)");
+  expect(await bo("show", { task: "1" })).toMatch(
+    /Done when: Every night is there\n(.*\n)*Links: https:\/\/example.org\/runbook/,
+  );
+  await bo("edit", { task: "#1", lane: "in progress", assigned_to: ["me"] });
+  expect(await bo("list", { assigned_to: "me" })).toContain(
+    "#1 [In progress] Check the backup log (high) - you",
+  );
+  await expect(bo("edit", { task: "1", lane: "Done" })).rejects.toThrow(
+    "channel_tasks_finish",
+  );
+  await expect(bo("finish", { task: "1" })).rejects.toThrow("evidence");
+  await bo("finish", { task: "1", evidence: "All 31 nights are there" });
+  await vi.waitFor(() =>
+    expect(only(mia)).toMatchObject({
+      status: "done",
+      evidence: "All 31 nights are there",
+      assignees: ["bo"],
+    }),
+  );
+  expect(await bo("list")).toContain("No tasks like that.");
+  expect(await bo("list", { finished: true })).toContain("#1 [Done]");
+});
+
+test("a task there already isn't added again", async () => {
+  const { agent } = channel();
+  const bo = agent("bo");
+  await bo("add", { title: "Check the backup log" });
+  const same = { title: "check the backup log!" };
+  await expect(bo("add", same)).rejects.toThrow(
+    "exists already: #1 [To do] Check the backup log",
+  );
+  await expect(
+    bo("add", { ...same, confirmed_different: true }),
+  ).rejects.toThrow("tells them apart");
+  const alike = { title: "Check the restore log" };
+  await expect(bo("add", alike)).rejects.toThrow("Ask whoever asked you");
+  await bo("add", { ...alike, confirmed_different: true });
+  await bo("finish", { task: "1", evidence: "Read it" });
+  expect(await bo("add", { ...same, confirmed_different: true })).toContain(
+    "Added #3",
+  );
+});
+
+test("notes that changed since the agent read them aren't lost", async () => {
+  const { agent, person } = channel();
+  const [bo, mia] = [agent("bo"), await person("mia")];
+  const task = await mia.addTask({ title: "Ship it", notes: "First" });
+  await bo("show", { task: "1" });
+  await mia.editTask(task, { notes: "Mia's", priority: "low" });
+  await bo("edit", { task: "1", lane: "In progress" });
+  await expect(bo("edit", { task: "1", notes: "Bo's" })).rejects.toThrow(
+    "notes: Mia's",
+  );
+  await bo("edit", { task: "1", notes: "Mia's and Bo's" });
+  await vi.waitFor(() =>
+    expect(only(mia)).toMatchObject({
+      notes: "Mia's and Bo's",
+      priority: "low",
+      lane: "doing",
+    }),
+  );
+});
+
+test("a field left blank keeps its value; clear empties it", async () => {
+  const { agent, person } = channel();
+  const [bo, mia] = [agent("bo"), await person("mia")];
+  await mia.addTask({ title: "Ship it", notes: "Keep", due: "2026-12-31" });
+  await bo("edit", {
+    task: "1",
+    title: "Ship it now",
+    notes: "",
+    due: "",
+    labels: [],
+    clear: ["due"],
+  });
+  await vi.waitFor(() =>
+    expect(only(mia)).toMatchObject({
+      title: "Ship it now",
+      notes: "Keep",
+      due: undefined,
+    }),
+  );
+});
+
+test("people given a task are told in its chat, once", async () => {
+  const { agent, person, relay } = channel();
+  const [bo, mia] = [agent("bo"), await person("mia")];
+  await expect(
+    bo("add", { title: "Ship it", assigned_to: ["Nobody Here"] }),
+  ).rejects.toThrow("There are: Olive, Adam, Mia, Bo");
+  await bo("add", { title: "Ship it", assigned_to: ["me", "@mia"] });
+  const [chat, told, ...more] = relay.messages();
+  expect(more).toEqual([]);
+  expect(told?.content).toMatch(/^@Mia I assigned you #1: Ship it\n/);
+  expect(told?.tags).toEqual([
+    ["h", CHANNEL],
+    ["e", chat?.id, "", "reply"],
+    ["p", "mia"],
+  ]);
+  await vi.waitFor(() => expect(only(mia).thread).toBe(chat?.id));
+  await bo("edit", { task: "1", assigned_to: ["mia", "adam"] });
+  expect(relay.messages().at(-1)?.tags).toEqual([
+    ["h", CHANNEL],
+    ["e", chat?.id, "", "reply"],
+    ["p", "adam"],
+  ]);
+  await bo("edit", {
+    task: "1",
+    assigned_to: ["Olive"],
+    without_notifying: true,
+  });
+  expect(relay.messages()).toHaveLength(3);
+});
+
+test("a task that waits asks whom it waits for, and tells who asked when it's over", async () => {
+  const { agent, person, relay } = channel();
+  relay.setRole("kit", "bot");
+  const [bo, kit, mia] = [agent("bo"), agent("kit"), await person("mia")];
+  await bo("add", { title: "Choose photos" });
+  await expect(bo("edit", { task: "1", waiting_for: "mia" })).rejects.toThrow(
+    "waiting_reason",
+  );
+  await bo("edit", {
+    task: "1",
+    waiting_for: "Mia",
+    waiting_reason: "Which of the three?",
+  });
+  const [chat, asked, ...more] = relay.messages();
+  expect(more).toEqual([]);
+  expect(asked?.content).toMatch(/^@Mia #1 is waiting for you: Which of the/);
+  expect(asked?.tags).toEqual([
+    ["h", CHANNEL],
+    ["e", chat?.id, "", "reply"],
+    ["p", "mia"],
+  ]);
+  expect(await kit("list")).toContain("waiting for Mia: Which of the three?");
+  expect(await kit("show", { task: "1" })).toContain(
+    "Waiting for: Mia: Which of the three? (asked by Bo)",
+  );
+  await kit("edit", { task: "1", clear: ["waiting_reason", "waiting_for"] });
+  expect(relay.messages().at(-1)).toMatchObject({
+    content: expect.stringMatching(/^@Bo #1 isn't waiting any more/),
+    tags: [
+      ["h", CHANNEL],
+      ["e", chat?.id, "", "reply"],
+      ["p", "bo"],
+    ],
+  });
+  await bo("edit", { task: "1", waiting_reason: "The printer's quote" });
+  await bo("finish", { task: "1", evidence: "Printed" });
+  await vi.waitFor(() =>
+    expect(only(mia)).toMatchObject({ status: "done", waiting: undefined }),
+  );
+  expect(relay.messages()).toHaveLength(3);
+});
+
+test("an agent may do what its own role allows", async () => {
+  const { agent, person, relay } = channel();
+  const mia = await person("mia");
+  await mia.addTask({ title: "Ship it" });
+  await expect(agent("bo")("delete", { task: "1" })).rejects.toThrow(
+    "Only this channel's owner and admins can delete tasks.",
+  );
+  relay.setRole("bo", "admin");
+  expect(await agent("bo")("delete", { task: "1" })).toBe(
+    "Deleted #1 [To do] Ship it",
+  );
+  relay.setRole("bo", undefined);
+  await expect(agent("bo")("add", { title: "New" })).rejects.toThrow(
+    "You aren't a member",
+  );
+});
+
+test("every task is found, however many there are", async () => {
+  const { agent, person } = channel();
+  const [bo, mia] = [agent("bo"), await person("mia")];
+  for (let number = 1; number <= 230; number++)
+    await mia.addTask({ title: `Item ${number}` });
+  expect(await bo("list")).toContain("And 130 more");
+  for (const number of [1, 115, 230])
+    expect(await bo("show", { task: `${number}` })).toContain(`Item ${number}`);
+});
+
+test("a task given away and waiting in one call has one chat", async () => {
+  const { agent, person, relay } = channel();
+  const [bo, mia] = [agent("bo"), await person("mia")];
+  await bo("add", { title: "Choose photos" });
+  await bo("edit", {
+    task: "1",
+    assigned_to: ["mia"],
+    waiting_for: "mia",
+    waiting_reason: "Which of the three?",
+  });
+  const [chat, ...told] = relay.messages();
+  expect(told.map(({ content }) => content)).toEqual([
+    expect.stringMatching(/^@Mia I assigned you #1/),
+    expect.stringMatching(/^@Mia #1 is waiting for you/),
+  ]);
+  for (const { tags } of told)
+    expect(tags).toContainEqual(["e", chat?.id, "", "reply"]);
+  await vi.waitFor(() => expect(only(mia).thread).toBe(chat?.id));
+});
+
+test("a call that is canceled stops waiting for the relay", async () => {
+  const { person, relay } = channel();
+  await (await person("mia")).addTask({ title: "Ship it" });
+  const canceled = new AbortController();
+  const client = {
+    ...relay.client("bo"),
+    signal: canceled.signal,
+    publish: async () => {
+      setTimeout(() => canceled.abort(new Error("The turn ended")), 20);
+      throw new Error("rate-limited: quota exceeded; retry in 9s");
+    },
+  };
+  const edit = TOOLS.find(({ name }) => name === "channel_tasks_edit");
+  await expect(
+    edit?.call(client, { channel: CHANNEL }, { task: "1", priority: "low" }),
+  ).rejects.toThrow();
+}, 2_000);
+
+test("a task's link says which channel; direct messages have none", async () => {
+  const { agent, person, relay } = channel();
+  const mia = await person("mia");
+  const { id } = await mia.addTask({ title: "Ship it" });
+  const show = TOOLS.find(({ name }) => name === "channel_tasks_show");
+  const task = linkTo({ channel: CHANNEL, task: id });
+  expect(await show?.call(relay.client("bo"), {}, { task })).toContain(
+    "Ship it",
+  );
+  relay.channelType = "dm";
+  await expect(agent("bo")("list")).rejects.toThrow("Direct messages");
+});

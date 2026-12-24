@@ -1,0 +1,631 @@
+/** What an agent can do with a channel's tasks: words in, words out. Nothing
+ * here knows what runs the agent or connects it to the relay. */
+import type { Board } from "./board.ts";
+import {
+  chatOf,
+  concerned,
+  type Post,
+  tellAssigned,
+  tellWaiting,
+} from "./chat.ts";
+import { type Filters, matches, NO_FILTERS } from "./filters.ts";
+import { linkTo, taskIn } from "./links.ts";
+import { DUES } from "./overview.ts";
+import {
+  addressOf,
+  blockedTasks,
+  RELATIONS,
+  type Ref,
+  type Relation,
+  refOf,
+  relationsOf,
+} from "./relations.ts";
+import type { Action } from "./roles.ts";
+import { isUnfinished, laneFor, named, sameName } from "./settings.ts";
+import {
+  KINDS,
+  PRIORITIES,
+  type Task,
+  type TaskFields,
+  type Waiting,
+} from "./task.ts";
+
+/** One agent at one channel's board. */
+export type Desk = Readonly<{
+  /** Loaded already. */
+  board: Board;
+  channel: string;
+  viewer: string;
+  /** `YYYY-MM-DD` */
+  today: string;
+  names(pubkeys: readonly string[]): Promise<ReadonlyMap<string, string>>;
+  post: Post;
+  /** Tasks as this agent last read them in full, so that it never writes over
+   * a change it hasn't seen. */
+  read: Map<string, Task>;
+}>;
+export type Args = Readonly<Record<string, unknown>>;
+type Command = (desk: Desk, args: Args) => Promise<string>;
+
+/** Fields `edit` can empty, as agents name them. */
+export const EMPTIED = {
+  notes: { notes: "" },
+  due: { due: undefined },
+  labels: { labels: [] },
+  module: { module: undefined },
+  assigned_to: { assignees: [] },
+  done_when: { doneWhen: "" },
+  // Either ends it.
+  waiting_reason: { waiting: undefined },
+  waiting_for: { waiting: undefined },
+} satisfies Record<string, Partial<TaskFields>>;
+
+const LISTED = 100;
+const NAMED = 40;
+const SAME = 0.8;
+const ALIKE = 0.5;
+
+/** Some models fill in every field they are offered, so a blank one counts as
+ * left out: `clear` is what empties a field. */
+function text(args: Args, name: string): string | undefined {
+  const value = args[name];
+  return typeof value === "string" || typeof value === "number"
+    ? String(value).trim() || undefined
+    : undefined;
+}
+function texts(args: Args, name: string): string[] | undefined {
+  const value = args[name];
+  const all = (Array.isArray(value) ? value : [value]).flatMap(
+    (one) => text({ one }, "one") ?? [],
+  );
+  return all.length ? all : undefined;
+}
+function required(args: Args, name: string, what: string): string {
+  const value = text(args, name);
+  if (!value) throw new Error(`Give ${name}: ${what}`);
+  return value;
+}
+
+const listed = (names: readonly string[]) =>
+  names.length > NAMED
+    ? `${names.slice(0, NAMED).join(", ")} and ${names.length - NAMED} more`
+    : names.join(", ") || "none";
+const none = (what: string, wanted: string, names: readonly string[]) =>
+  new Error(`No ${what} "${wanted}". There are: ${listed(names)}.`);
+
+function oneOf<T extends string>(
+  what: string,
+  all: readonly T[],
+  wanted: string,
+): T {
+  const found = all.find((one) => sameName(one, wanted));
+  if (!found) throw none(what, wanted, all);
+  return found;
+}
+function byName<T extends Readonly<{ name: string }>>(
+  what: string,
+  all: readonly T[],
+  wanted: string,
+): T {
+  const found = all.find(({ name }) => sameName(name, wanted));
+  if (!found)
+    throw none(
+      what,
+      wanted,
+      all.map(({ name }) => name),
+    );
+  return found;
+}
+function dayIn(value: string): string {
+  const day = new Date(`${value}T00:00:00Z`);
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(value) ||
+    Number.isNaN(day.getTime()) ||
+    !day.toISOString().startsWith(value)
+  )
+    throw new Error(`"${value}" isn't a day. Write it as 2026-12-31.`);
+  return value;
+}
+
+const DOING: Partial<Record<Action, string>> = {
+  addTasks: "add tasks",
+  editTasks: "change tasks",
+  deleteTasks: "delete tasks",
+};
+function allow({ board }: Desk, action: Action) {
+  if (board.can(action)) return;
+  const { archived, role } = board.snapshot();
+  if (archived) throw new Error("This channel is archived.");
+  if (!role) throw new Error("You aren't a member of this channel.");
+  throw new Error(
+    `Only this channel's owner and admins can ${DOING[action]}.${role === "guest" ? " You are a guest here." : ""}`,
+  );
+}
+
+function taskNamed({ board, channel }: Desk, wanted: string): Task {
+  const { partial, tasks } = board.snapshot();
+  const link = taskIn(wanted);
+  if (link && link.channel !== channel)
+    throw new Error("That task is in another channel.");
+  const number = Number(wanted.replace(/^#/, ""));
+  const task = tasks.find((one) =>
+    link ? one.id === link.task : one.number === number,
+  );
+  if (!task)
+    throw new Error(
+      `No task ${link ? "at that link" : `#${wanted.replace(/^#/, "")}`}.${partial ? " It may be finished: this channel has too many tasks to look those up." : ""}`,
+    );
+  return task;
+}
+const taskGiven = (desk: Desk, args: Args) =>
+  taskNamed(desk, required(args, "task", "its number or link."));
+
+async function membersNamed(
+  { board, names, viewer }: Desk,
+  wanted: readonly string[],
+): Promise<string[]> {
+  if (wanted.every((name) => sameName(name, "me"))) return [viewer];
+  const members = [...board.snapshot().roster]
+    .filter(([, role]) => role !== "writer")
+    .map(([pubkey]) => pubkey);
+  const known = await names(members);
+  const found = wanted.map((one) => {
+    const name = one.replace(/^@/, "");
+    if (sameName(name, "me")) return viewer;
+    if (members.includes(name.toLowerCase())) return name.toLowerCase();
+    const same = members.filter((member) =>
+      sameName(known.get(member) ?? "", name),
+    );
+    if (same.length > 1)
+      throw new Error(
+        `${same.length} members are named "${name}". Give the public key: ${same.join(" or ")}.`,
+      );
+    const [member] = same;
+    if (!member)
+      throw none(
+        "member",
+        name,
+        members.map((pubkey) => known.get(pubkey) ?? pubkey),
+      );
+    return member;
+  });
+  return [...new Set(found)];
+}
+
+const REASON_LENGTH = 200;
+async function waitingIn(desk: Desk, args: Args): Promise<Waiting | undefined> {
+  const who = text(args, "waiting_for");
+  const reason = text(args, "waiting_reason");
+  if (!reason) {
+    if (who)
+      throw new Error("Give waiting_reason: one line on what is needed.");
+    return undefined;
+  }
+  if (reason.length > REASON_LENGTH)
+    throw new Error(
+      `Keep waiting_reason to ${REASON_LENGTH} characters. The rest can go in the task's chat.`,
+    );
+  const [person] = who ? await membersNamed(desk, [who]) : [];
+  return { person, reason: named(reason), by: desk.viewer };
+}
+
+/** The fields given, by their names in the channel. */
+async function fieldsIn(
+  desk: Desk,
+  args: Args,
+  was: Pick<Task, "links" | "refs"> & Partial<Pick<Task, "id">>,
+): Promise<Partial<TaskFields>> {
+  const { labels, lanes, modules } = desk.board.snapshot();
+  const cleared = (texts(args, "clear") ?? []).map((name) =>
+    oneOf("field to clear", Object.keys(EMPTIED), name.replaceAll("-", "_")),
+  );
+  const title = text(args, "title");
+  const notes = text(args, "notes");
+  const laneName = text(args, "lane");
+  const lane = laneName && byName("lane", lanes.lanes, laneName);
+  if (lane && lane.type === "done")
+    throw new Error("To mark it done, use channel_tasks_finish.");
+  const kind = text(args, "type");
+  const priority = text(args, "priority");
+  const due = text(args, "due");
+  const labelNames = texts(args, "labels");
+  const module = text(args, "module");
+  const assigned = texts(args, "assigned_to");
+  const doneWhen = text(args, "done_when");
+  const waiting = await waitingIn(desk, args);
+  const links = texts(args, "blocked_by")?.map(
+    (task): Relation => ({
+      kind: "blockedBy",
+      task: taskNamed(desk, task).id,
+    }),
+  );
+  if (links?.some(({ task }) => task === was.id))
+    throw new Error("A task can't wait for itself.");
+  const refs = texts(args, "links")?.map((address): Ref => {
+    const ref = refOf(address);
+    if (!ref) throw new Error(`"${address}" isn't a web address.`);
+    return ref;
+  });
+  return {
+    ...Object.assign(
+      {},
+      ...cleared.map((name) => EMPTIED[name as keyof typeof EMPTIED]),
+    ),
+    ...(title && { title: named(title) }),
+    ...(notes && { notes }),
+    ...(lane && { lane: lane.id }),
+    ...(kind && { kind: oneOf("type", KINDS, kind) }),
+    ...(priority && { priority: oneOf("priority", PRIORITIES, priority) }),
+    ...(due && { due: dayIn(due) }),
+    ...(labelNames && {
+      labels: labelNames.map((name) => byName("label", labels, name).id),
+    }),
+    ...(module && {
+      module: byName(
+        "module",
+        modules.filter(({ archived }) => !archived),
+        module,
+      ).id,
+    }),
+    ...(assigned && { assignees: await membersNamed(desk, assigned) }),
+    ...(doneWhen && { doneWhen }),
+    ...(waiting && { waiting }),
+    ...(links && {
+      links: [
+        ...was.links,
+        ...links.filter(
+          ({ task }) =>
+            !was.links.some(
+              (link) => link.kind === "blockedBy" && link.task === task,
+            ),
+        ),
+      ],
+    }),
+    ...(refs && {
+      refs: [
+        ...was.refs,
+        ...refs.filter(({ key }) => !was.refs.some((ref) => ref.key === key)),
+      ],
+    }),
+    ...(typeof args.archived === "boolean" && { archived: args.archived }),
+  };
+}
+
+const calling =
+  ({ viewer }: Desk, names: ReadonlyMap<string, string>) =>
+  (pubkey: string) =>
+    pubkey === viewer ? "you" : (names.get(pubkey) ?? pubkey.slice(0, 8));
+
+const waitsFor = (
+  { person, reason }: Waiting,
+  name: (pubkey: string) => string,
+) => `waiting for ${person ? `${name(person)}: ` : ""}${reason}`;
+
+/** One task on one line. */
+function lineOf(
+  { board, today }: Desk,
+  task: Task,
+  person?: (pubkey: string) => string,
+): string {
+  const { lanes, tasks } = board.snapshot();
+  const lane = laneFor(lanes, task);
+  const about = [
+    task.kind === "task" ? "" : task.kind,
+    task.priority === "none" ? "" : task.priority,
+    task.due ? `due ${task.due}` : "",
+    task.due && task.due < today && isUnfinished(lane) ? "overdue" : "",
+    blockedTasks(tasks, lanes).has(task.id) ? "blocked" : "",
+    task.waiting ? (person ? waitsFor(task.waiting, person) : "waiting") : "",
+    task.archived ? "archived" : "",
+  ].filter(Boolean);
+  const title = task.title.replace(/\s+/g, " ");
+  return [
+    `#${task.number ?? "?"} [${lane.name}] ${title}`,
+    about.length ? ` (${about.join(", ")})` : "",
+    person && task.assignees.length
+      ? ` - ${task.assignees.map(person).join(", ")}`
+      : "",
+  ].join("");
+}
+
+export const list: Command = async (desk, args) => {
+  const { board, channel, today } = desk;
+  const { labels, lanes, modules, partial, tasks } = board.snapshot();
+  const laneName = text(args, "lane");
+  const lane = laneName && byName("lane", lanes.lanes, laneName);
+  const type = text(args, "type");
+  const priority = text(args, "priority");
+  const label = text(args, "label");
+  const module = text(args, "module");
+  const due = text(args, "due");
+  const who = text(args, "assigned_to");
+  const archived = args.archived === true;
+  const finished = args.finished === true || archived;
+  const filters: Filters = {
+    ...NO_FILTERS,
+    kinds: type ? [oneOf("type", KINDS, type)] : [],
+    priorities: priority ? [oneOf("priority", PRIORITIES, priority)] : [],
+    labels: label ? [byName("label", labels, label).id] : [],
+    modules: module ? [byName("module", modules, module).id] : [],
+    dues: due ? [oneOf("due filter", DUES, due)] : [],
+    assignees: !who
+      ? []
+      : sameName(who, "nobody")
+        ? [""]
+        : await membersNamed(desk, [who]),
+  };
+  const place = (task: Task) => lanes.lanes.indexOf(laneFor(lanes, task));
+  const found = tasks
+    .filter((task) => {
+      const its = laneFor(lanes, task);
+      const over = !isUnfinished(its);
+      return (
+        task.archived === archived &&
+        (lane ? its === lane : finished || !over) &&
+        matches(task, filters, text(args, "search") ?? "", {
+          finished: over,
+          today,
+        })
+      );
+    })
+    .sort((a, b) => place(a) - place(b));
+  const shown = found.slice(0, LISTED);
+  const person = calling(
+    desk,
+    await desk.names(
+      shown.flatMap(({ assignees, waiting }) => [
+        ...assignees,
+        ...(waiting?.person ? [waiting.person] : []),
+      ]),
+    ),
+  );
+  return [
+    shown.map((task) => lineOf(desk, task, person)).join("\n") ||
+      "No tasks like that.",
+    found.length > LISTED
+      ? `And ${found.length - LISTED} more: filter to see them.`
+      : "",
+    partial && (finished || (lane && !isUnfinished(lane)))
+      ? "This channel has too many tasks to list the finished ones."
+      : "",
+    `Lanes: ${lanes.lanes.map(({ name }) => name).join(", ")}`,
+    `Board: ${linkTo({ channel })}`,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+};
+
+const RELATED: Record<(typeof RELATIONS)[number], string> = {
+  blockedBy: "Blocked by",
+  blocks: "Blocks",
+  relates: "Related to",
+};
+const dayAt = (seconds: number) =>
+  new Date(seconds * 1000).toISOString().slice(0, 10);
+
+export const show: Command = async (desk, args) => {
+  const { board, channel, read } = desk;
+  const { labels, modules, tasks } = board.snapshot();
+  const task = taskGiven(desk, args);
+  read.set(task.id, task);
+  const { waiting } = task;
+  const person = calling(
+    desk,
+    await desk.names([
+      ...task.assignees,
+      task.createdBy,
+      ...(waiting ? [waiting.by, waiting.person ?? ""] : []).filter(Boolean),
+    ]),
+  );
+  const nameOf = (
+    id: string,
+    all: readonly Readonly<{ id: string; name: string }>[],
+  ) => all.find((one) => one.id === id)?.name;
+  const relations = relationsOf(task, tasks);
+  const lines: [string, string | undefined][] = [
+    ["Assigned to", task.assignees.map(person).join(", ") || "nobody"],
+    [
+      "Waiting for",
+      waiting &&
+        `${waiting.person ? `${person(waiting.person)}: ` : ""}${waiting.reason} (asked by ${person(waiting.by)})`,
+    ],
+    ["Done when", task.doneWhen],
+    ["Why it's done", task.evidence],
+    ["Labels", task.labels.flatMap((id) => nameOf(id, labels) ?? []).join()],
+    ["Module", task.module && nameOf(task.module, modules)],
+    ...RELATIONS.map((kind): [string, string] => [
+      RELATED[kind],
+      relations
+        .flatMap((relation) => {
+          const other =
+            relation.kind === kind &&
+            tasks.find(({ id }) => id === relation.task);
+          return other ? [lineOf(desk, other)] : [];
+        })
+        .join("; "),
+    ]),
+    [
+      "Links",
+      task.refs
+        .flatMap((ref) => {
+          const address = addressOf(ref);
+          return address
+            ? [ref.title ? `${ref.title} ${address}` : address]
+            : [];
+        })
+        .join(", "),
+    ],
+    ["Chat", task.thread && `thread ${task.thread} in channel ${channel}`],
+    ["Added", `by ${person(task.createdBy)} on ${dayAt(task.createdAt)}`],
+    ["Link", linkTo({ channel, task: task.id })],
+    ["Notes", task.notes && `\n${task.notes}`],
+  ];
+  return [
+    lineOf(desk, task),
+    ...lines.flatMap(([name, value]) => (value ? [`${name}: ${value}`] : [])),
+  ].join("\n");
+};
+
+/** How much of their words two titles share, from 0 to 1. */
+function likeness(a: string, b: string): number {
+  const [mine, theirs] = [a, b].map(
+    (title) => new Set(title.toLowerCase().match(/[\p{L}\p{N}]+/gu)),
+  ) as [Set<string>, Set<string>];
+  const shared = [...mine].filter((word) => theirs.has(word)).length;
+  return shared / (mine.size + theirs.size - shared || 1);
+}
+function refuseTwin(desk: Desk, title: string, confirmed: boolean) {
+  const { lanes, tasks } = desk.board.snapshot();
+  const [twin] = tasks
+    .filter((task) => !task.archived && isUnfinished(laneFor(lanes, task)))
+    .map((task) => ({ task, like: likeness(task.title, title) }))
+    .sort((a, b) => b.like - a.like);
+  if (!twin || twin.like < ALIKE) return;
+  const line = lineOf(desk, twin.task);
+  if (twin.like >= SAME)
+    throw new Error(
+      confirmed
+        ? `Not added: ${line} has the same title. Give yours one that tells them apart.`
+        : `Not added, as this task exists already: ${line}. Use it instead.`,
+    );
+  if (!confirmed)
+    throw new Error(
+      `Not added, as it may be the same as ${line}. Ask whoever asked you before adding it.`,
+    );
+}
+
+/** Tells those a task was newly given to, and whom it waits for or waited;
+ * what came of it, in words. */
+async function tell(
+  desk: Desk,
+  args: Args,
+  task: Task,
+  before: Pick<Task, "assignees" | "waiting">,
+): Promise<string> {
+  const { board, channel, post, viewer } = desk;
+  const given =
+    args.without_notifying === true
+      ? []
+      : task.assignees.filter(
+          (pubkey) => pubkey !== viewer && !before.assignees.includes(pubkey),
+        );
+  const asked = concerned(before.waiting, task.waiting, viewer);
+  const waits = asked && board.snapshot().roster.has(asked) ? asked : undefined;
+  if (!given.length && !waits) return "";
+  const names = await desk.names([...given, ...(waits ? [waits] : [])]);
+  const toldOf = (pubkey: string) => ({
+    pubkey,
+    handle: names.get(pubkey) ?? pubkey.slice(0, 8),
+  });
+  const people = given.map(toldOf);
+  const everyone = [...people, ...(waits ? [toldOf(waits)] : [])];
+  const told = [...new Set(everyone.map(({ handle }) => handle))].join(", ");
+  try {
+    // Started once for both messages, or each could start its own.
+    const thread = await chatOf(board, channel, task, post);
+    const chatting = { ...task, thread };
+    if (people.length)
+      await tellAssigned(board, channel, chatting, people, post);
+    if (waits) {
+      const who = toldOf(waits);
+      await tellWaiting(board, channel, chatting, before.waiting, who, post);
+    }
+    return `Told ${told} in the task's chat.`;
+  } catch {
+    return `Saved, but the message to ${told} couldn't be sent.`;
+  }
+}
+
+export const add: Command = async (desk, args) => {
+  allow(desk, "addTasks");
+  const title = named(required(args, "title", "what has to be done."));
+  refuseTwin(desk, title, args.confirmed_different === true);
+  const fields = await fieldsIn(desk, args, { links: [], refs: [] });
+  const task = await desk.board.addTask({ ...fields, title });
+  return [
+    `Added ${lineOf(desk, task)}`,
+    linkTo({ channel: desk.channel, task: task.id }),
+    await tell(desk, args, task, { assignees: [], waiting: undefined }),
+  ]
+    .filter(Boolean)
+    .join("\n");
+};
+
+const FIELD: Partial<Record<keyof TaskFields, string>> = {
+  kind: "type",
+  doneWhen: "done when",
+  waiting: "waiting for",
+};
+/** Saves over what the agent last read of the task: what others changed since
+ * stays, and what both changed is refused. */
+async function save(
+  desk: Desk,
+  task: Task,
+  changesTo: (base: Task) => Promise<Partial<TaskFields>>,
+): Promise<Task> {
+  const { board, read } = desk;
+  const base = read.get(task.id) ?? task;
+  const changes = await changesTo(base);
+  if (!Object.keys(changes).length)
+    throw new Error("Nothing to change: give the fields to change.");
+  const result = await board.editTask(base, changes);
+  if (result.status === "saved") {
+    if (read.has(task.id)) read.set(task.id, { ...base, ...changes });
+    return result.task;
+  }
+  const { fields, task: theirs } = result;
+  read.set(task.id, {
+    ...base,
+    ...Object.fromEntries(fields.map((field) => [field, theirs[field]])),
+  });
+  const { lanes, modules } = board.snapshot();
+  const now = (field: keyof TaskFields) =>
+    field === "lane"
+      ? laneFor(lanes, theirs).name
+      : field === "module"
+        ? modules.find(({ id }) => id === theirs.module)?.name
+        : field === "waiting"
+          ? theirs.waiting?.reason
+          : theirs[field];
+  throw new Error(
+    [
+      `Not saved: someone else changed #${theirs.number} since you read it. It now has:`,
+      ...fields.map(
+        (field) => `${FIELD[field] ?? field}: ${now(field) || "nothing"}`,
+      ),
+      "Work that into yours, then try again.",
+    ].join("\n"),
+  );
+}
+
+export const edit: Command = async (desk, args) => {
+  allow(desk, "editTasks");
+  const before = taskGiven(desk, args);
+  const task = await save(desk, before, (base) => fieldsIn(desk, args, base));
+  return [`Saved ${lineOf(desk, task)}`, await tell(desk, args, task, before)]
+    .filter(Boolean)
+    .join("\n");
+};
+
+export const finish: Command = async (desk, args) => {
+  allow(desk, "editTasks");
+  const { lanes } = desk.board.snapshot();
+  const before = taskGiven(desk, args);
+  const evidence = named(
+    required(args, "evidence", "one line on why it's done."),
+  );
+  const done = lanes.lanes.find(({ type }) => type === "done");
+  const isDone = laneFor(lanes, before).type === "done";
+  const task = await save(desk, before, async () => ({
+    evidence,
+    ...(!isDone && done && { lane: done.id }),
+  }));
+  return `Finished ${lineOf(desk, task)}`;
+};
+
+export const remove: Command = async (desk, args) => {
+  allow(desk, "deleteTasks");
+  const task = taskGiven(desk, args);
+  await desk.board.deleteTask(task.id);
+  return `Deleted ${lineOf(desk, task)}`;
+};

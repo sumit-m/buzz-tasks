@@ -1,0 +1,157 @@
+/** A task's versions told as what changed from one to the next. */
+import { addressOf, type Ref, type Relation } from "./relations.ts";
+import type { Task, TaskFields, Waiting } from "./task.ts";
+
+/** Names for what a task only has ids of. */
+export type Names = Readonly<{
+  lane(task: Task): string;
+  label(id: string): string;
+  module(id: string): string;
+  person(pubkey: string): string;
+  task(id: string): string;
+}>;
+export const RELATED = {
+  blocks: "Blocks",
+  blockedBy: "Blocked by",
+  relates: "Relates to",
+} as const;
+
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+export type Change = Readonly<{
+  text: string;
+  /** What it was, where the sentence doesn't say. */
+  was?: string;
+  /** What it is, where that is too long for a sentence. */
+  now?: string;
+  /** What it changed; none for what has another way back. */
+  field?: keyof TaskFields;
+}>;
+
+function added<T>(
+  field: keyof TaskFields,
+  before: readonly T[],
+  after: readonly T[],
+  name: (one: T) => string,
+  [add, remove]: readonly [string, string],
+): Change[] {
+  const listed = (some: readonly T[]) => some.map(name).join(", ");
+  const has = (some: readonly T[], one: T) =>
+    some.some((other) => JSON.stringify(other) === JSON.stringify(one));
+  const more = after.filter((one) => !has(before, one));
+  const less = before.filter((one) => !has(after, one));
+  return [
+    ...(more.length ? [{ field, text: `${add} ${listed(more)}` }] : []),
+    ...(less.length ? [{ field, text: `${remove} ${listed(less)}` }] : []),
+  ];
+}
+
+export const refName = (ref: Ref) => ref.title ?? addressOf(ref) ?? ref.key;
+
+/** What `after` changed, without who; empty when only its place in the lane
+ * did. */
+export function changesOf(
+  before: Task | undefined,
+  after: Task | undefined,
+  names: Names,
+): Change[] {
+  if (!after) return [{ text: "Deleted it" }];
+  if (!before) return [{ text: "Added it" }];
+  const set = (
+    field: keyof TaskFields,
+    name: string,
+    was: string | undefined,
+    now: string | undefined,
+  ): Change[] =>
+    was === now
+      ? []
+      : [
+          {
+            field,
+            text: now ? `Set ${name} to ${now}` : `Cleared ${name}`,
+            ...(was ? { was } : {}),
+          },
+        ];
+  const lanes = [names.lane(before), names.lane(after)] as const;
+  const waits = ({ person, reason }: Waiting) =>
+    `${person ? `${names.person(person)}: ` : ""}“${reason}”`;
+  const waited = [before, after].map(
+    ({ waiting }) => waiting && waits(waiting),
+  ) as [string | undefined, string | undefined];
+  const link: readonly [string, string] = ["Added link", "Removed link"];
+  return [
+    ...(before.title === after.title
+      ? []
+      : [
+          {
+            field: "title" as const,
+            text: `Renamed it to “${after.title}”`,
+            was: before.title,
+          },
+        ]),
+    ...(lanes[0] === lanes[1]
+      ? []
+      : [
+          {
+            field: "lane" as const,
+            text: `Moved it from ${lanes[0]} to ${lanes[1]}`,
+          },
+        ]),
+    ...added("assignees", before.assignees, after.assignees, names.person, [
+      "Assigned",
+      "Unassigned",
+    ]),
+    ...set("kind", "type", capital(before.kind), capital(after.kind)),
+    ...set(
+      "priority",
+      "priority",
+      capital(before.priority),
+      capital(after.priority),
+    ),
+    ...added("labels", before.labels, after.labels, names.label, [
+      "Added label",
+      "Removed label",
+    ]),
+    ...set(
+      "module",
+      "module",
+      before.module && names.module(before.module),
+      after.module && names.module(after.module),
+    ),
+    ...set("due", "due date", before.due, after.due),
+    ...added(
+      "links",
+      before.links,
+      after.links,
+      ({ kind, task }: Relation) => `“${RELATED[kind]} ${names.task(task)}”`,
+      link,
+    ),
+    ...added("refs", before.refs, after.refs, refName, link),
+    ...(before.notes === after.notes
+      ? []
+      : [
+          {
+            field: "notes" as const,
+            text: before.notes ? "Changed notes" : "Added notes",
+            was: before.notes,
+            now: after.notes,
+          },
+        ]),
+    ...set("doneWhen", "done when", before.doneWhen, after.doneWhen),
+    ...set("evidence", "evidence", before.evidence, after.evidence),
+    ...(waited[0] === waited[1]
+      ? []
+      : [
+          {
+            field: "waiting" as const,
+            text: waited[1]
+              ? `Waiting for ${waited[1]}`
+              : "Cleared waiting for",
+            ...(waited[0] ? { was: waited[0] } : {}),
+          },
+        ]),
+    ...(before.archived === after.archived
+      ? []
+      : [{ text: after.archived ? "Archived it" : "Restored it" }]),
+  ];
+}

@@ -1,0 +1,869 @@
+/** One channel's tasks, kept current while open, and every change to them. */
+import { between } from "./order.ts";
+import type { LiveView, Port } from "./port.ts";
+import {
+  contentOf,
+  deletion,
+  derivedId,
+  type EventTemplate,
+  inOrder,
+  isDeletion,
+  RECORD_KIND,
+  type RelayEvent,
+  recordOf,
+  restoration,
+  revision,
+  tag,
+} from "./record.ts";
+import {
+  ACTIONS,
+  type Action,
+  CREATED,
+  DEFAULT_PERMISSIONS,
+  isAdmin,
+  MEMBER_CHANGES,
+  may,
+  OWN_CHANGES,
+  type Permissions,
+  type Role,
+  type Roster,
+  roleAt,
+  rosterOf,
+} from "./roles.ts";
+import {
+  type Color,
+  changeLanes,
+  DEFAULT_LANES,
+  type Label,
+  type LaneChange,
+  type Lanes,
+  labelOf,
+  laneFor,
+  lanesOf,
+  type Module,
+  moduleOf,
+  named,
+  nameOf,
+  nextColor,
+  permissionsOf,
+  STATUS_OF,
+  sameName,
+  withFields,
+} from "./settings.ts";
+import {
+  NEW_TASK,
+  rebase,
+  TASK_TAGS,
+  type Task,
+  type TaskFields,
+  taskOf,
+  taskSnapshot,
+} from "./task.ts";
+
+export const TYPE = {
+  task: "buzz-tasks.task",
+  lanes: "buzz-tasks.lanes",
+  permissions: "buzz-tasks.permissions",
+  label: "buzz-tasks.label",
+  module: "buzz-tasks.module",
+} as const;
+type RecordType = (typeof TYPE)[keyof typeof TYPE];
+const SETTINGS = [TYPE.lanes, TYPE.permissions, TYPE.label, TYPE.module];
+
+export type BoardState = Readonly<{
+  status: "loading" | "ready" | "error";
+  error?: string | undefined;
+  /** Only unfinished tasks are here: the channel has more records than the
+   * relay keeps live at once. */
+  partial: boolean;
+  tasks: readonly Task[];
+  lanes: Lanes;
+  labels: readonly Label[];
+  modules: readonly Module[];
+  permissions: Permissions;
+  roster: Roster;
+  /** The viewer's; undefined for someone who hasn't joined. */
+  role: Role | undefined;
+  archived: boolean;
+  /** False in direct messages, among others. */
+  hasTasks: boolean;
+}>;
+
+/** Whether channels of that type have tasks. */
+export const hasTasks = (channelType: string | undefined) =>
+  channelType === "stream" || channelType === "forum";
+
+type ModuleFields = Partial<Omit<Module, "id">>;
+export type EditResult =
+  | Readonly<{ status: "saved"; task: Task }>
+  /** Someone else set these fields meanwhile; `task` is theirs. */
+  | Readonly<{ status: "clash"; task: Task; fields: (keyof TaskFields)[] }>;
+
+export type DeletedTask = Readonly<{
+  /** As it was. */
+  task: Task;
+  by: string;
+  at: number;
+}>;
+
+export type Board = ReturnType<typeof openBoard>;
+
+const ATTEMPTS = 8;
+/** Derived ids asked for at once; the relay takes at most 256 values. */
+const NUMBERS_AT_ONCE = 200;
+const SAVE_MS = 20_000;
+/** How many seconds to wait for a relay over its limit: loading can take its
+ * time, a person who saved can't be left wondering. */
+const READ_WAIT = 90;
+const SAVE_WAIT = 10;
+const RETRY_MS = 10_000;
+/** What the relay takes as the start of a conversation. */
+const CHAT_KINDS = [9, 40002, 45001, 45003];
+const ARRIVAL_WAITS = [150, 300, 600, 1200, 2400, 4800];
+/** The most the app reads at once. */
+const READ_LIMIT = 500;
+
+export function openBoard(
+  port: Port,
+  now = () => Math.floor(Date.now() / 1000),
+) {
+  const { channel, viewer } = port;
+  const closed = new AbortController();
+  const listeners = new Set<() => void>();
+  const deadline = () =>
+    AbortSignal.any([closed.signal, AbortSignal.timeout(SAVE_MS)]);
+
+  let state: BoardState = {
+    status: "loading",
+    partial: false,
+    tasks: [],
+    lanes: DEFAULT_LANES,
+    labels: [],
+    modules: [],
+    permissions: DEFAULT_PERMISSIONS,
+    roster: new Map(),
+    role: undefined,
+    archived: false,
+    hasTasks: true,
+  };
+  const set = (change: Partial<BoardState>) => {
+    if (closed.signal.aborted) return;
+    state = { ...state, ...change };
+    for (const listener of [...listeners]) listener();
+  };
+
+  const filter = (types: readonly string[], more: object = {}) => ({
+    artifact: "current",
+    kinds: [RECORD_KIND],
+    "#h": [channel],
+    "#type": [...types],
+    ...more,
+  });
+  async function read(query: object): Promise<readonly RelayEvent[]> {
+    for (;;) {
+      try {
+        return await port.read({ ...query }, deadline());
+      } catch (reason) {
+        await waitOut(messageOf(reason), closed.signal, READ_WAIT, reason);
+      }
+    }
+  }
+  const readHeads = (ids: readonly string[]) =>
+    read({
+      artifact: "head",
+      kinds: [RECORD_KIND],
+      "#h": [channel],
+      "#d": ids,
+      limit: ids.length,
+    });
+  const readHead = async (id: string) => (await readHeads([id]))[0];
+  async function readRevisions(id: string): Promise<RelayEvent[]> {
+    const revisions: RelayEvent[] = [];
+    for (;;) {
+      const page = await read({
+        artifact: "history",
+        kinds: [RECORD_KIND],
+        "#h": [channel],
+        "#d": [id],
+        limit: READ_LIMIT,
+        offset: revisions.length,
+      });
+      revisions.push(...page);
+      if (page.length < READ_LIMIT) return inOrder(revisions);
+    }
+  }
+
+  // Live sets, and this device's saves until the set has caught up with them:
+  // while it still has one of the versions they came after.
+  let views: LiveView[] = [];
+  const saved = new Map<
+    string,
+    Readonly<{ event: RelayEvent; after: ReadonlySet<string | undefined> }>
+  >();
+  const heads = () => {
+    const found = new Map(
+      views
+        .flatMap((view) => view.snapshot().events)
+        .map((event) => [recordOf(event), event]),
+    );
+    for (const [id, { event, after }] of saved) {
+      if (after.has(found.get(id)?.id)) {
+        if (isDeletion(event)) found.delete(id);
+        else found.set(id, event);
+      } else saved.delete(id);
+    }
+    return found;
+  };
+
+  const settingId = (type: RecordType) => derivedId(channel, type, "channel");
+  /** A setting as last saved by someone who might, by revision: anyone who can
+   * write in the channel can overwrite it on the relay. */
+  const trusted = new Map<string, RelayEvent | undefined>();
+  const wasAdmin = async (event: RelayEvent) => {
+    if (isAdmin(state.roster.get(event.pubkey))) return true;
+    const changes = await Promise.all([
+      read({ kinds: [CREATED], "#h": [channel], limit: 1 }),
+      read({
+        kinds: MEMBER_CHANGES,
+        "#h": [channel],
+        "#p": [event.pubkey],
+        limit: READ_LIMIT,
+      }),
+      read({
+        kinds: OWN_CHANGES,
+        "#h": [channel],
+        authors: [event.pubkey],
+        limit: READ_LIMIT,
+      }),
+    ]);
+    return isAdmin(roleAt(changes.flat(), event.pubkey, event.created_at));
+  };
+  /** The same for one that isn't in the live set: never saved, or deleted by
+   * anyone at all. Asked once each time it goes missing. */
+  const missing = new Map<string, Promise<RelayEvent | undefined>>();
+  const lastTrusted = async (newest: RelayEvent) => {
+    if (trusted.has(newest.id)) return trusted.get(newest.id);
+    let found: RelayEvent | undefined;
+    if (!isDeletion(newest) && (await wasAdmin(newest))) found = newest;
+    else
+      for (const event of (await readRevisions(recordOf(newest))).toReversed())
+        if (!isDeletion(event) && (await wasAdmin(event))) {
+          found = event;
+          break;
+        }
+    trusted.set(newest.id, found);
+    return found;
+  };
+  const setting = (id: string, live: RelayEvent | undefined) => {
+    if (live) {
+      missing.delete(id);
+      return lastTrusted(live);
+    }
+    const asked =
+      missing.get(id) ?? readHead(id).then((head) => head && lastTrusted(head));
+    missing.set(id, asked);
+    asked.catch(() => missing.delete(id));
+    return asked;
+  };
+
+  const ordered = (tasks: Task[]) =>
+    tasks.sort((a, b) =>
+      a.order === b.order
+        ? (a.number ?? 0) - (b.number ?? 0)
+        : a.order < b.order
+          ? -1
+          : 1,
+    );
+  const byName = (a: { name: string }, b: { name: string }) =>
+    a.name.localeCompare(b.name);
+
+  /** Tasks as last read, and what this device is changing on them, which
+   * shows before it is saved. */
+  let known: readonly Task[] = [];
+  const pending = new Map<string, Partial<TaskFields>>();
+  const shown = () =>
+    ordered(known.map((task) => ({ ...task, ...pending.get(task.id) })));
+
+  let running: Promise<void> | undefined;
+  let again = false;
+  function refresh(): Promise<void> {
+    again = true;
+    running ??= (async () => {
+      try {
+        while (again && !closed.signal.aborted) {
+          again = false;
+          await show();
+        }
+      } catch (reason) {
+        set({ status: "error", error: messageOf(reason) });
+      } finally {
+        running = undefined;
+      }
+    })();
+    return running;
+  }
+  async function show() {
+    const sets = views.map((view) => view.snapshot());
+    const failed = sets.find(({ status }) => status === "error");
+    if (failed) {
+      if (/exceeds max_events/.test(failed.error ?? "") && !state.partial) {
+        open(true);
+        return;
+      }
+      throw new Error(failed.error ?? "Couldn't load this channel's tasks.");
+    }
+    if (!sets.length || sets.some(({ status }) => status === "loading")) return;
+    const current = heads();
+    const [permissionsEvent, lanesEvent] = await Promise.all(
+      ([TYPE.permissions, TYPE.lanes] as const).map((type) =>
+        setting(settingId(type), current.get(settingId(type))),
+      ),
+    );
+    const permissions =
+      (permissionsEvent && permissionsOf(permissionsEvent)) ??
+      DEFAULT_PERMISSIONS;
+    const newestLanes = current.get(settingId(TYPE.lanes));
+    const lanes =
+      (permissions.changeLanes === "everyone" && newestLanes
+        ? lanesOf(newestLanes)
+        : lanesEvent && lanesOf(lanesEvent)) ?? DEFAULT_LANES;
+    const of = <T>(
+      type: RecordType,
+      parse: (event: RelayEvent) => T | undefined,
+    ) =>
+      [...current.values()]
+        .filter((event) => tag(event, "type") === type)
+        .flatMap((event) => parse(event) ?? []);
+    known = of(TYPE.task, taskOf);
+    set({
+      status: "ready",
+      error: undefined,
+      permissions,
+      lanes,
+      tasks: shown(),
+      labels: of(TYPE.label, labelOf).sort(byName),
+      modules: of(TYPE.module, moduleOf).sort(byName),
+    });
+  }
+
+  let stopViews = () => {};
+  function open(partial: boolean) {
+    stopViews();
+    views = partial
+      ? [
+          port.live(filter(SETTINGS)),
+          port.live(filter([TYPE.task], { "#status": ["open", "active"] })),
+        ]
+      : [port.live(filter([TYPE.task, ...SETTINGS]))];
+    const stops = views.map((view) => view.subscribe(() => void refresh()));
+    stopViews = () => {
+      for (const stop of stops) stop();
+      for (const view of views) view.dispose();
+    };
+    state = { ...state, partial };
+    void refresh();
+  }
+
+  async function readChannel() {
+    const events = await read({
+      kinds: [39000, 39002],
+      authors: [port.relay],
+      "#d": [channel],
+      limit: 2,
+    });
+    const newest = (kind: number) =>
+      events
+        .filter((event) => event.kind === kind && event.pubkey === port.relay)
+        .sort((a, b) => b.created_at - a.created_at)[0];
+    const roster = rosterOf(newest(39002));
+    const about = newest(39000);
+    trusted.clear();
+    missing.clear();
+    set({
+      roster,
+      role: roster.get(viewer),
+      archived: !!about && tag(about, "archived") === "true",
+      hasTasks: hasTasks((about && tag(about, "t")) ?? "stream"),
+    });
+  }
+  let retrying: ReturnType<typeof setTimeout> | undefined;
+  async function start() {
+    clearTimeout(retrying);
+    try {
+      await readChannel();
+      if (closed.signal.aborted) return;
+      if (views.length) await refresh();
+      else open(false);
+    } catch (reason) {
+      set({ status: "error", error: messageOf(reason) });
+      clearTimeout(retrying);
+      if (!closed.signal.aborted) retrying = setTimeout(start, RETRY_MS);
+    }
+  }
+  const stopChannel = port.onChannelChange(() => void start());
+  void start();
+
+  const can = (action: Action | "changePermissions") =>
+    !state.archived && may(state.role, action, state.permissions);
+  const check = (action: Action | "changePermissions") => {
+    if (state.status !== "ready") throw new Error("Tasks are still loading.");
+    if (!can(action)) throw new Error("You can't do that in this channel.");
+  };
+
+  /** Saves, and shows it at once. False when someone else saved first. */
+  async function save(template: EventTemplate): Promise<RelayEvent | false> {
+    const signal = deadline();
+    let outcome = await port.save(template, signal);
+    while (outcome.refusal === "busy") {
+      await waitOut(
+        outcome.message ?? "",
+        signal,
+        SAVE_WAIT,
+        new Error("Too many changes at once. Try again in a few seconds."),
+      );
+      outcome = await port.save(template, signal);
+    }
+    const { event, refusal, message } = outcome;
+    if (refusal === "conflict") return false;
+    if (refusal === "denied")
+      throw new Error("You can't change tasks in this channel.");
+    if (refusal === "unsent")
+      throw new Error("Not saved. Check your connection and try again.");
+    if (
+      refusal === "unknown" &&
+      (await readHead(recordOf(event)))?.id !== event.id
+    )
+      throw new Error("No answer from the server. Check whether it was saved.");
+    if (refusal && refusal !== "unknown")
+      throw new Error(message ?? "The server refused this change.");
+    const id = recordOf(event);
+    const prev = tag(event, "prev");
+    const last = saved.get(id);
+    const after = last?.event.id === prev ? last?.after : undefined;
+    saved.set(id, { event, after: new Set([prev, ...(after ?? [])]) });
+    void refresh();
+    return event;
+  }
+
+  const current = async (id: string) => heads().get(id) ?? (await readHead(id));
+  const lost = () => new Error("Others keep changing this. Try again.");
+
+  /** Changes the record `id`, again on each newer version until it's saved.
+   * `next` makes the content from what is there now. */
+  async function change(
+    id: string,
+    next: (head: RelayEvent | undefined) => EventTemplate | undefined,
+  ): Promise<RelayEvent | undefined> {
+    let head = await current(id);
+    for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
+      const template = next(head);
+      if (!template) return head;
+      const event = await save(template);
+      if (event) return event;
+      head = await readHead(id);
+    }
+    throw lost();
+  }
+
+  const placed = (fields: TaskFields): Pick<Task, "lane" | "status"> => {
+    const lane = laneFor(state.lanes, { lane: fields.lane, status: "open" });
+    return { lane: lane.id, status: STATUS_OF[lane.type] };
+  };
+  const endOf = (lane: string | undefined) =>
+    between(
+      state.tasks
+        .filter((task) => laneFor(state.lanes, task).id === lane)
+        .at(-1)?.order,
+    );
+
+  /** The tasks numbered from `from`, deleted ones too, and the first number
+   * after them that none has or had. */
+  async function numbered(
+    from: number,
+  ): Promise<{ heads: RelayEvent[]; free: number }> {
+    const heads: RelayEvent[] = [];
+    for (let start = from; ; start += NUMBERS_AT_ONCE) {
+      const ids = Array.from({ length: NUMBERS_AT_ONCE }, (_, at) =>
+        derivedId(channel, TYPE.task, String(start + at)),
+      );
+      const found = await readHeads(ids);
+      heads.push(...found);
+      const taken = new Set(found.map(recordOf));
+      const last = ids.findLastIndex((id) => taken.has(id));
+      if (last < NUMBERS_AT_ONCE - 1) return { heads, free: start + last + 1 };
+    }
+  }
+
+  async function addTask(
+    fields: Partial<TaskFields> & Pick<TaskFields, "title">,
+  ): Promise<Task> {
+    check("addTasks");
+    const task: TaskFields = { ...NEW_TASK, ...fields };
+    const { lane, status } = placed(task);
+    const at = now();
+    let number =
+      Math.max(0, ...state.tasks.map((other) => other.number ?? 0)) + 1;
+    for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
+      const id = derivedId(channel, TYPE.task, String(number));
+      const snapshot = taskSnapshot(
+        {
+          ...task,
+          number,
+          lane,
+          status,
+          order: task.order || endOf(lane),
+          createdBy: viewer,
+          createdAt: at,
+          finishedAt:
+            status === "done" || status === "canceled" ? at : undefined,
+        },
+        at,
+      );
+      const event = await save(
+        revision({ channel, type: TYPE.task, id }, undefined, snapshot),
+      );
+      if (event) return taskOf(event) as Task;
+      number = (await numbered(number)).free;
+    }
+    throw lost();
+  }
+
+  const queues = new Map<string, Promise<void>>();
+  /** Shows `changes` to `base` at once and saves them after this device's
+   * earlier ones to the same task. */
+  async function editTask(
+    base: Task,
+    changes: Partial<TaskFields>,
+  ): Promise<EditResult> {
+    check("editTasks");
+    const { id } = base;
+    const { lane } = changes;
+    const wanted =
+      lane && changes.order === undefined && lane !== base.lane
+        ? { ...changes, order: endOf(lane) }
+        : changes;
+    pending.set(id, { ...pending.get(id), ...wanted });
+    set({ tasks: shown() });
+    const saving = (queues.get(id) ?? Promise.resolve()).then(() =>
+      saveEdit(base, wanted),
+    );
+    const settled: Promise<void> = saving.then(refresh, refresh).then(() => {
+      if (queues.get(id) !== settled) return;
+      queues.delete(id);
+      pending.delete(id);
+      set({ tasks: shown() });
+    });
+    queues.set(id, settled);
+    return saving;
+  }
+
+  /** Saves `changes` to `base` as it was shown. When someone saved meanwhile,
+   * only the changed fields go on top of theirs. */
+  async function saveEdit(
+    base: Task,
+    changes: Partial<TaskFields>,
+  ): Promise<EditResult> {
+    let clash: EditResult | undefined;
+    const event = await change(base.id, (head) => {
+      const task = head && !isDeletion(head) ? taskOf(head) : undefined;
+      if (!task) throw new Error("This task was deleted.");
+      if (task.newer)
+        throw new Error("Update Channel Tasks to change this task.");
+      const rebased = rebase(base, changes, task);
+      if (rebased.clashes.length) {
+        clash = { status: "clash", task, fields: rebased.clashes };
+        return undefined;
+      }
+      const next = { ...task, ...rebased.changes };
+      const lane = laneFor(state.lanes, next);
+      const status = STATUS_OF[lane.type];
+      const finished = status === "done" || status === "canceled";
+      const at = now();
+      return revision(
+        { channel, type: TYPE.task, id: base.id },
+        head,
+        taskSnapshot(
+          {
+            ...next,
+            lane: lane.id,
+            status,
+            waiting: finished ? undefined : next.waiting,
+            finishedAt: finished
+              ? status === task.status
+                ? (task.finishedAt ?? at)
+                : at
+              : undefined,
+          },
+          at,
+          head,
+        ),
+        TASK_TAGS,
+      );
+    });
+    return (
+      clash ?? { status: "saved", task: taskOf(event as RelayEvent) as Task }
+    );
+  }
+
+  const remove = (id: string) =>
+    change(id, (head) =>
+      head && !isDeletion(head) ? deletion(head) : undefined,
+    ).then(() => {});
+
+  /** Those that can come back, the last deleted first. */
+  async function deletedTasks(): Promise<DeletedTask[]> {
+    check("deleteTasks");
+    const deletions = (await numbered(1)).heads.filter(isDeletion);
+    const before = new Map<string | undefined, RelayEvent>();
+    for (let from = 0; from < deletions.length; from += NUMBERS_AT_ONCE) {
+      const ids = deletions
+        .slice(from, from + NUMBERS_AT_ONCE)
+        .flatMap((event) => tag(event, "prev") ?? []);
+      for (const event of await read({
+        ids,
+        kinds: [RECORD_KIND],
+        "#h": [channel],
+        limit: ids.length,
+      }))
+        before.set(event.id, event);
+    }
+    return deletions
+      .flatMap((event) => {
+        const last = before.get(tag(event, "prev"));
+        const task = last && taskOf(last);
+        return task ? [{ task, by: event.pubkey, at: event.created_at }] : [];
+      })
+      .sort((a, b) => b.at - a.at);
+  }
+
+  async function restoreTask(id: string): Promise<void> {
+    check("deleteTasks");
+    const revisions = await readRevisions(id);
+    const last = revisions.findLast((event) => !isDeletion(event));
+    if (!last) throw new Error("This task is no longer kept.");
+    await change(id, (head) =>
+      head && isDeletion(head) ? restoration(head, last) : undefined,
+    );
+  }
+
+  /** Whether a message is in the channel, and not deleted. */
+  const hasMessage = async (id: string) =>
+    (
+      await read({
+        ids: [id],
+        kinds: CHAT_KINDS,
+        "#h": [channel],
+        limit: 1,
+      })
+    ).length > 0;
+
+  /** Every saved version, oldest first; a deletion has no task. */
+  const history = async (id: string) =>
+    (await readRevisions(id)).map((event) => ({
+      by: event.pubkey,
+      at: event.created_at,
+      task: isDeletion(event) ? undefined : taskOf(event),
+    }));
+
+  /** Saves a setting over the newest revision, from the one that counts. */
+  async function saveSetting(
+    type: typeof TYPE.lanes | typeof TYPE.permissions,
+    title: string,
+    next: (event: RelayEvent | undefined) => Record<string, unknown>,
+    whoever = false,
+  ): Promise<void> {
+    const id = settingId(type);
+    for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
+      const head = await readHead(id);
+      const counts =
+        head && (whoever && !isDeletion(head) ? head : await lastTrusted(head));
+      const event = await save(
+        revision({ channel, type, id }, head, {
+          title,
+          tags: [],
+          content: withFields(counts && contentOf(counts), next(counts)),
+        }),
+      );
+      if (event) return;
+    }
+    throw lost();
+  }
+
+  const lanesIn = (event: RelayEvent | undefined) =>
+    (event && lanesOf(event)) ?? DEFAULT_LANES;
+
+  async function editLanes(edit: LaneChange): Promise<void> {
+    check("changeLanes");
+    await saveSetting(
+      TYPE.lanes,
+      "Lanes",
+      (event) => changeLanes(lanesIn(event), edit),
+      state.permissions.changeLanes === "everyone",
+    );
+  }
+
+  async function setPermissions(edit: Partial<Permissions>): Promise<void> {
+    check("changePermissions");
+    // Lanes a member last changed would stop counting once members may not:
+    // they are saved again under this admin's name first.
+    if (
+      state.permissions.changeLanes === "everyone" &&
+      edit.changeLanes === "admins"
+    )
+      await saveSetting(TYPE.lanes, "Lanes", lanesIn, true);
+    await saveSetting(TYPE.permissions, "Permissions", (event) => {
+      const was = (event && permissionsOf(event)) ?? DEFAULT_PERMISSIONS;
+      return Object.fromEntries(
+        ACTIONS.map((action) => [action, edit[action] ?? was[action]]),
+      );
+    });
+  }
+
+  const collection = (type: typeof TYPE.label | typeof TYPE.module) =>
+    type === TYPE.label ? state.labels : state.modules;
+
+  /** Makes a label or module, or finds the one of that name. */
+  async function addNamed(
+    type: typeof TYPE.label | typeof TYPE.module,
+    text: string,
+    fields: Record<string, unknown>,
+  ): Promise<string> {
+    check("editLabels");
+    const name = named(text);
+    const existing = collection(type).find((other) =>
+      sameName(other.name, name),
+    );
+    if (existing) {
+      if ("archived" in existing && existing.archived)
+        await editNamed(type, existing.id, { archived: false });
+      return existing.id;
+    }
+    const key = name.toLowerCase();
+    for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
+      // The name's own id, so that two people adding it at once make one; the
+      // next when a renamed or deleted one has it.
+      const id = derivedId(channel, type, attempt ? `${key}\0${attempt}` : key);
+      const event = await save(
+        revision({ channel, type, id }, undefined, {
+          title: name,
+          tags: [],
+          content: withFields(undefined, { name, ...fields }),
+        }),
+      );
+      if (event) return id;
+      const head = await readHead(id);
+      if (!head || isDeletion(head)) continue;
+      if (sameName(nameOf(head) ?? "", name)) return id;
+    }
+    throw lost();
+  }
+  async function editNamed(
+    type: typeof TYPE.label | typeof TYPE.module,
+    id: string,
+    fields: { color?: Color } & ModuleFields,
+  ): Promise<void> {
+    check("editLabels");
+    const name = fields.name === undefined ? undefined : named(fields.name);
+    if (
+      name &&
+      collection(type).some(
+        (other) => other.id !== id && sameName(other.name, name),
+      )
+    )
+      throw new Error(`There already is one named ${name}.`);
+    await change(id, (head) => {
+      if (!head || isDeletion(head)) throw new Error("It was deleted.");
+      return revision({ channel, type, id }, head, {
+        title: name ?? tag(head, "title") ?? "",
+        tags: [],
+        content: withFields(contentOf(head), {
+          ...fields,
+          ...(name ? { name } : {}),
+        }),
+      });
+    });
+  }
+
+  return {
+    snapshot: () => state,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    close() {
+      closed.abort();
+      clearTimeout(retrying);
+      stopViews();
+      stopChannel();
+      listeners.clear();
+    },
+    /** Reads everything again after an error. */
+    retry: start,
+    can,
+    addTask,
+    editTask,
+    deleteTask: async (id: string) => {
+      check("deleteTasks");
+      await remove(id);
+    },
+    deletedTasks,
+    restoreTask,
+    hasMessage,
+    /** Resolves once the relay has a message just sent: only then can a task
+     * name it as its chat. False when it doesn't arrive. */
+    async messageArrives(id: string): Promise<boolean> {
+      for (const wait of ARRIVAL_WAITS) {
+        await new Promise((done) => setTimeout(done, wait));
+        if (await hasMessage(id)) return true;
+      }
+      return false;
+    },
+    history,
+    editLanes,
+    setPermissions,
+    addLabel: (name: string) =>
+      addNamed(TYPE.label, name, { color: nextColor(state.labels) }),
+    addModule: (name: string) => addNamed(TYPE.module, name, {}),
+    editLabel: (id: string, fields: { name?: string; color?: Color }) =>
+      editNamed(TYPE.label, id, fields),
+    editModule: (id: string, fields: ModuleFields) =>
+      editNamed(TYPE.module, id, fields),
+    /** Tasks keep a deleted label or module's id, and show nothing for it. */
+    deleteLabel: async (id: string) => {
+      check("deleteLabels");
+      await remove(id);
+    },
+    deleteModule: async (id: string) => {
+      check("deleteLabels");
+      await remove(id);
+    },
+  };
+}
+
+/** Waits as long as a relay over its limit, or the app pausing for it, asks
+ * for; throws `otherwise` when that isn't what `message` says, when it is over
+ * `most` seconds, or when `signal` ends first. */
+async function waitOut(
+  message: string,
+  signal: AbortSignal,
+  most: number,
+  otherwise: unknown,
+) {
+  const asked = /retry in (\d+)s/.exec(message)?.[1];
+  if (!asked && !/rate-limited/.test(message)) throw otherwise;
+  const seconds = Number(asked ?? 2);
+  if (seconds > most) throw otherwise;
+  // Those told the same moment don't all come back at it.
+  const until = (seconds + Math.random()) * 1000;
+  await new Promise<void>((done) => {
+    const timer = setTimeout(done, until);
+    signal.addEventListener("abort", () => {
+      clearTimeout(timer);
+      done();
+    });
+  });
+  if (signal.aborted) throw otherwise;
+}
+
+const messageOf = (reason: unknown) =>
+  reason instanceof Error ? reason.message : String(reason);
