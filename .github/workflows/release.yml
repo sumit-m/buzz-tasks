@@ -1,0 +1,50 @@
+# Every push to main is checked, built and committed to the `release` branch,
+# which Buzz installs from and offers updates by: the source, with the built
+# plugin.js beside manifest.json. A push that changes nothing people get
+# commits nothing there, so nobody is offered an empty update.
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# A newer push cancels an older build: the release is the newest commit.
+concurrency:
+  group: release
+  cancel-in-progress: true
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --global pnpm@12.29.0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+      - name: Commit to release
+        run: |
+          git fetch --depth=1 origin release
+          last="$(git rev-parse FETCH_HEAD)"
+          cp dist/plugin.js .
+          git add plugin.js
+          # GitHub lets no workflow push workflow files.
+          git rm -r --cached --quiet .github
+          tree="$(git write-tree)"
+          if git diff --quiet "$last" "$tree" -- plugin.js manifest.json README.md screenshots LICENSE THIRD-PARTY-NOTICES.md; then
+            echo "Nothing new for the people who use it."
+            exit
+          fi
+          export GIT_AUTHOR_NAME="github-actions[bot]" GIT_AUTHOR_EMAIL="41898282+github-actions[bot]@users.noreply.github.com"
+          export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME" GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
+          commit="$(git commit-tree "$tree" -p "$last" -m "Channel Tasks, built from ${GITHUB_SHA::7}")"
+          git push origin "$commit:refs/heads/release"
