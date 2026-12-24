@@ -76,8 +76,12 @@ const PATHS = {
 } as const;
 export type IconName = keyof typeof PATHS;
 
-const DONE =
-  "M17 3.34a10 10 0 1 1 -14.995 8.984l-.005 -.324l.005 -.324a10 10 0 0 1 14.995 -8.336zm-1.293 5.953a1 1 0 0 0 -1.32 -.083l-.094 .083l-3.293 3.292l-1.293 -1.292l-.094 -.083a1 1 0 0 0 -1.403 1.403l.083 .094l2 2l.094 .083a1 1 0 0 0 1.226 0l.094 -.083l4 -4l.083 -.094a1 1 0 0 0 -.083 -1.32z";
+/** The lanes a task ends in are filled, the others outlines. */
+const ENDED: Partial<Record<LaneType, string>> = {
+  done: "M17 3.34a10 10 0 1 1 -14.995 8.984l-.005 -.324l.005 -.324a10 10 0 0 1 14.995 -8.336zm-1.293 5.953a1 1 0 0 0 -1.32 -.083l-.094 .083l-3.293 3.292l-1.293 -1.292l-.094 -.083a1 1 0 0 0 -1.403 1.403l.083 .094l2 2l.094 .083a1 1 0 0 0 1.226 0l.094 -.083l4 -4l.083 -.094a1 1 0 0 0 -.083 -1.32z",
+  canceled:
+    "M17 3.34a10 10 0 1 1 -14.995 8.984l-.005 -.324l.005 -.324a10 10 0 0 1 14.995 -8.336zm-7.387 4.87a1 1 0 0 0 -1.32 1.497l6 6l.094 .083a1 1 0 0 0 1.32 -1.497l-6 -6z",
+};
 const URGENT =
   "M19 2a3 3 0 0 1 2.995 2.824l.005 .176v14a3 3 0 0 1 -2.824 2.995l-.176 .005h-14a3 3 0 0 1 -2.995 -2.824l-.005 -.176v-14a3 3 0 0 1 2.824 -2.995l.176 -.005h14zm-6.99 13l-.127 .007a1 1 0 0 0 0 1.986l.117 .007l.127 -.007a1 1 0 0 0 0 -1.986l-.117 -.007zm-.01 -8a1 1 0 0 0 -.993 .883l-.007 .117v4l.007 .117a1 1 0 0 0 1.986 0l.007 -.117v-4l-.007 -.117a1 1 0 0 0 -.993 -.883z";
 
@@ -121,9 +125,9 @@ export const LANE_TYPE_NAME: Record<LaneType, string> = {
 };
 export const LaneMark = ({ size, type }: { size?: number; type: LaneType }) => (
   <span className="cht-mark" data-lane-type={type}>
-    {type === "done" ? (
+    {ENDED[type] ? (
       <Svg filled size={size}>
-        <path d={DONE} />
+        <path d={ENDED[type]} />
       </Svg>
     ) : (
       <Svg size={size}>
@@ -135,7 +139,6 @@ export const LaneMark = ({ size, type }: { size?: number; type: LaneType }) => (
         {type === "doing" ? (
           <path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor" />
         ) : null}
-        {type === "canceled" ? <path d="M9 9l6 6M15 9l-6 6" /> : null}
       </Svg>
     )}
   </span>
