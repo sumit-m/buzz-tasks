@@ -2,12 +2,21 @@
 import * as React from "react";
 import { LANE_TYPES, type Lane, type LaneType } from "../settings.ts";
 import { Icon, LANE_TYPE_NAME, LaneMark } from "./icons.tsx";
+import { useLaneGrip } from "./laneOrder.ts";
 import { Hint, useChanges, usePage } from "./page.tsx";
 import { Menu, MenuItem, MenuLine, MenuTitle } from "./popover.tsx";
 
 export type LaneDialog =
   | Readonly<{ kind: "add" }>
   | Readonly<{ kind: "edit" | "delete"; lane: Lane }>;
+
+export const LaneName = ({ count, lane }: { count: number; lane: Lane }) => (
+  <>
+    <LaneMark size={18} type={lane.type} />
+    <span className="cht-cut">{lane.name}</span>
+    <span className="cht-count">{count}</span>
+  </>
+);
 
 export function LaneHead({
   count,
@@ -22,28 +31,11 @@ export function LaneHead({
   onDialog(dialog: LaneDialog): void;
   onFold?: () => void;
 }) {
-  const { board, state } = usePage();
-  const { attempt } = useChanges();
-  const { lanes } = state.lanes;
-  const at = lanes.findIndex(({ id }) => id === lane.id);
-  // A lane goes in front of another, or last when none is named.
-  const move = (before: Lane | undefined) =>
-    void attempt(() =>
-      board.editLanes({
-        move: lane.id,
-        ...(before ? { before: before.id } : {}),
-      }),
-    );
-  const name = (
-    <>
-      <LaneMark size={18} type={lane.type} />
-      <span className="cht-cut">{lane.name}</span>
-      <span className="cht-count">{count}</span>
-    </>
-  );
+  const { listeners, movable, ref } = useLaneGrip(lane);
+  const name = <LaneName count={count} lane={lane} />;
   return (
-    <header className="cht-lane-head">
-      <h3>
+    <header className="cht-lane-head" ref={ref}>
+      <h3 {...listeners} data-movable={(onFold && movable) || undefined}>
         {onFold ? (
           <Hint text="Collapse lane">
             <button
@@ -60,7 +52,6 @@ export function LaneHead({
           <span className="cht-lane-name">{name}</span>
         )}
       </h3>
-      <span className="cht-space" />
       {onAdd ? (
         <button
           aria-label={`New task in ${lane.name}`}
@@ -71,7 +62,7 @@ export function LaneHead({
           <Icon name="plus" size={14} />
         </button>
       ) : null}
-      {board.can("changeLanes") ? (
+      {movable ? (
         <Menu
           className="cht-small-tool"
           label={`${lane.name} lane`}
@@ -83,16 +74,6 @@ export function LaneHead({
           >
             Edit lane
           </MenuItem>
-          {at > 0 ? (
-            <MenuItem icon="back" onSelect={() => move(lanes[at - 1])}>
-              Move left
-            </MenuItem>
-          ) : null}
-          {at < lanes.length - 1 ? (
-            <MenuItem icon="forward" onSelect={() => move(lanes[at + 2])}>
-              Move right
-            </MenuItem>
-          ) : null}
           <MenuItem icon="plus" onSelect={() => onDialog({ kind: "add" })}>
             Add lane
           </MenuItem>
@@ -110,24 +91,19 @@ export function LaneHead({
   );
 }
 
-/** A folded lane, or its part of a swimlane: a press opens it again. */
-export function LaneStrip({
-  children,
-  lane,
-  onOpen,
-  ...place
-}: {
-  children: React.ReactNode;
+type StripProps = React.ComponentProps<"button"> & {
   lane: Lane;
   onOpen(): void;
   "data-cell"?: string;
   "data-over"?: true | undefined;
-  "data-fold"?: string;
-}) {
+  "data-lifted"?: true | undefined;
+};
+/** A folded lane, or its part of a swimlane: a press opens it again. */
+export function LaneStrip({ children, lane, onOpen, ...rest }: StripProps) {
   return (
     <Hint text={`Expand lane: ${lane.name}`}>
       <button
-        {...place}
+        {...rest}
         aria-expanded={false}
         aria-label={`Expand lane: ${lane.name}`}
         className="cht-strip"
@@ -138,6 +114,20 @@ export function LaneStrip({
         {children}
       </button>
     </Hint>
+  );
+}
+/** The one that stands for the whole lane, and moves it. */
+export function LaneStripHead(props: StripProps) {
+  const { lane } = props;
+  const { listeners, ref } = useLaneGrip(lane);
+  return (
+    <LaneStrip
+      {...listeners}
+      {...props}
+      data-fold={lane.id}
+      data-lane-id={lane.id}
+      ref={ref}
+    />
   );
 }
 

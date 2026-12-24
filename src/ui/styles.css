@@ -820,10 +820,15 @@
 }
 .cht-lane-head h3 {
   display: flex;
+  flex: 1;
   min-width: 0;
   margin: 0;
   font-size: 0.875rem;
   font-weight: 600;
+}
+.cht-lane-head h3[data-movable] {
+  cursor: grab;
+  user-select: none;
 }
 .cht-lane-name {
   display: flex;
@@ -923,6 +928,23 @@
   border: 1.5px dashed color-mix(in srgb, var(--cht-accent) 70%, transparent);
   border-radius: 0.625rem;
   background: color-mix(in srgb, var(--cht-accent) 8%, transparent);
+}
+/* A dragged lane is out of its place, which shows where it would land. */
+.cht .cht-board [data-lane-id][data-lifted] {
+  position: relative;
+  background: none;
+}
+.cht [data-lane-id][data-lifted] > :not(.cht-gap),
+.cht [data-lifted]:not([data-lane-id]) {
+  opacity: 0;
+}
+[data-lane-id] > .cht-gap {
+  position: absolute;
+  inset: 0 0 auto;
+  border-radius: 0.75rem;
+}
+.cht-lane.cht-lifted > .cht-cards {
+  overflow: hidden;
 }
 .cht-older {
   margin: 0;

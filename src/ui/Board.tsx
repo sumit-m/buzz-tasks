@@ -13,6 +13,7 @@ import { orderAt, toggled } from "../filters.ts";
 import { type Lane, laneFor } from "../settings.ts";
 import { type Swimlane, type Swimlanes, swimlanesOf } from "../swimlanes.ts";
 import type { Priority, Task, TaskFields } from "../task.ts";
+import { type Point, useUnderPointer } from "./drag.ts";
 import {
   Icon,
   KindTile,
@@ -20,7 +21,14 @@ import {
   PRIORITY_NAME,
   PriorityMark,
 } from "./icons.tsx";
-import { type LaneDialog, LaneHead, LaneStrip } from "./Lanes.tsx";
+import {
+  type LaneDialog,
+  LaneHead,
+  LaneName,
+  LaneStrip,
+  LaneStripHead,
+} from "./Lanes.tsx";
+import { useLaneOrder } from "./laneOrder.ts";
 import { Hint, onEscape, useChanges, usePage } from "./page.tsx";
 import {
   Chips,
@@ -285,67 +293,91 @@ type Drop = Readonly<{ cell: string; slot: number }>;
 
 /** Where the dragged card would land: the cell under the pointer, or the
  * nearest one between two, and the slot among its other cards. */
-function useDrop(
-  board: React.RefObject<HTMLElement | null>,
-  drag: Drag | null,
-) {
-  const [drop, setDrop] = React.useState<Drop | null>(null);
-  React.useEffect(() => {
-    const root = board.current;
-    if (!drag || !root) return;
-    let pointer: Readonly<{ x: number; y: number }> | undefined;
-    const find = (): Drop | null => {
-      if (!pointer) return null;
-      const { x, y } = pointer;
-      const edge = root.getBoundingClientRect();
-      if (x < edge.left || x > edge.right || y < edge.top || y > edge.bottom)
-        return null;
-      const [nearest] = [...root.querySelectorAll<HTMLElement>("[data-cell]")]
-        .map((cell) => {
-          const box = cell.getBoundingClientRect();
-          return {
-            cell,
-            away:
-              Math.max(box.left - x, 0, x - box.right) +
-              Math.max(box.top - y, 0, y - box.bottom),
-          };
-        })
-        .sort((a, b) => a.away - b.away);
-      const id = nearest?.cell.dataset.cell;
-      if (!nearest || !id) return null;
-      const cards = [
-        ...nearest.cell.querySelectorAll<HTMLElement>(
-          "[data-task]:not([data-dragged])",
-        ),
-      ];
-      const slot = cards.findIndex((card) => {
-        const box = card.getBoundingClientRect();
-        return y < box.top + box.height / 2;
-      });
-      return { cell: id, slot: slot < 0 ? cards.length : slot };
-    };
-    const place = () =>
-      setDrop((was) => {
-        const next = find();
-        return was?.cell === next?.cell && was?.slot === next?.slot
-          ? was
-          : next;
-      });
-    const move = ({ clientX, clientY }: PointerEvent) => {
-      pointer = { x: clientX, y: clientY };
-      place();
-    };
-    window.addEventListener("pointermove", move, true);
-    // Lanes scroll under a still pointer near their edges.
-    root.addEventListener("scroll", place, true);
-    return () => {
-      window.removeEventListener("pointermove", move, true);
-      root.removeEventListener("scroll", place, true);
-      setDrop(null);
-    };
-  }, [board, drag]);
-  return drop;
+function dropOf(root: HTMLElement, { x, y }: Point): Drop | null {
+  const edge = root.getBoundingClientRect();
+  if (x < edge.left || x > edge.right || y < edge.top || y > edge.bottom)
+    return null;
+  const [nearest] = [...root.querySelectorAll<HTMLElement>("[data-cell]")]
+    .map((cell) => {
+      const box = cell.getBoundingClientRect();
+      return {
+        cell,
+        away:
+          Math.max(box.left - x, 0, x - box.right) +
+          Math.max(box.top - y, 0, y - box.bottom),
+      };
+    })
+    .sort((a, b) => a.away - b.away);
+  const id = nearest?.cell.dataset.cell;
+  if (!nearest || !id) return null;
+  const cards = [
+    ...nearest.cell.querySelectorAll<HTMLElement>(
+      "[data-task]:not([data-dragged])",
+    ),
+  ];
+  const slot = cards.findIndex((card) => {
+    const box = card.getBoundingClientRect();
+    return y < box.top + box.height / 2;
+  });
+  return { cell: id, slot: slot < 0 ? cards.length : slot };
 }
+const sameDrop = (one: Drop | null, other: Drop | null) =>
+  one?.cell === other?.cell && one?.slot === other?.slot;
+
+/** The dragged lane, under the pointer. */
+function DraggedLane({
+  column: { lane, shown },
+  density,
+  folded,
+  height,
+  width,
+}: {
+  column: Column;
+  density: string;
+  folded: boolean;
+  height: number;
+  width: number;
+}) {
+  if (folded)
+    return (
+      <button
+        className="cht-strip cht-lifted"
+        style={{ height, width }}
+        type="button"
+      >
+        <StripName count={shown.length} lane={lane} />
+      </button>
+    );
+  return (
+    <div
+      className="cht-lane cht-lifted"
+      data-density={density}
+      style={{ height, width }}
+    >
+      <div className="cht-lane-head">
+        <h3>
+          <span className="cht-lane-name">
+            <LaneName count={shown.length} lane={lane} />
+          </span>
+        </h3>
+      </div>
+      <div className="cht-cards">
+        {shown.map((task) => (
+          <div className="cht-card" key={task.id}>
+            <CardBody task={task} />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+const StripName = ({ count, lane }: { count: number; lane: Lane }) => (
+  <>
+    <LaneMark size={18} type={lane.type} />
+    <span className="cht-count">{count}</span>
+    <b>{lane.name}</b>
+  </>
+);
 
 export function Kanban({
   columns,
@@ -363,7 +395,18 @@ export function Kanban({
   const [foldedRows, setFoldedRows] = React.useState<readonly string[]>([]);
   const [drag, setDrag] = React.useState<Drag | null>(null);
   const root = React.useRef<HTMLDivElement>(null);
-  const drop = useDrop(root, drag);
+  const drop = useUnderPointer(root, drag, dropOf, sameDrop);
+  const {
+    land: landLane,
+    lift,
+    lifted,
+    place,
+    putBack,
+  } = useLaneOrder(
+    root,
+    columns.map(({ lane }) => lane),
+  );
+  const liftedColumn = columns.find(({ lane }) => lane.id === lifted?.lane.id);
   // The task beside ends where the lanes do, above a scrollbar that takes room.
   React.useLayoutEffect(() => {
     const board = root.current;
@@ -490,9 +533,15 @@ export function Kanban({
         New task
       </button>
     ) : null;
+  /** Where a dragged lane would land, all its height. */
+  const lanePlace = (lane: Lane) =>
+    lifted?.lane.id === lane.id ? (
+      <span className="cht-gap" style={{ height: lifted.height }} />
+    ) : null;
   /** The same width for every part of a lane, below its head. */
   const part = (lane: Lane, content: React.ReactNode) => (
     <div
+      {...place(lane)}
       className="cht-cell"
       data-folded={isFolded(lane) || undefined}
       key={lane.id}
@@ -506,6 +555,7 @@ export function Kanban({
         aria-label="Add lane"
         className="cht-tool cht-add-lane"
         onClick={() => onDialog({ kind: "add" })}
+        style={{ order: columns.length }}
         type="button"
       >
         <Icon name="plus" />
@@ -515,14 +565,19 @@ export function Kanban({
 
   return (
     <DndContext
-      autoScroll={{ threshold: { x: 0.1, y: 0.15 } }}
-      onDragCancel={() => setDrag(null)}
-      onDragEnd={land}
+      // A lane only goes sideways: below 0, nothing is near an edge.
+      autoScroll={{ threshold: { x: 0.1, y: lifted ? -1 : 0.15 } }}
+      onDragCancel={() => {
+        setDrag(null);
+        putBack();
+      }}
+      onDragEnd={() => (lifted ? void landLane() : land())}
       onDragStart={({ active, activatorEvent }) => {
-        const { cell, task } = active.data.current as {
-          cell: string;
-          task: Task;
-        };
+        const dragged = active.data.current as
+          | { cell: string; task: Task }
+          | { lane: Lane };
+        if ("lane" in dragged) return lift(dragged.lane, activatorEvent);
+        const { cell, task } = dragged;
         const box = (activatorEvent.target as Element)
           .closest("[data-task]")
           ?.getBoundingClientRect();
@@ -544,22 +599,26 @@ export function Kanban({
                 {columns.map((column) => {
                   const { lane, shown } = column;
                   return isFolded(lane) ? (
-                    <LaneStrip
-                      data-fold={lane.id}
+                    <LaneStripHead
+                      {...place(lane)}
                       key={lane.id}
                       lane={lane}
                       onOpen={() => fold(lane)}
                     >
                       <LaneMark size={16} type={lane.type} />
                       <span>{shown.length}</span>
-                    </LaneStrip>
+                      {lanePlace(lane)}
+                    </LaneStripHead>
                   ) : (
                     <div
+                      {...place(lane)}
                       className="cht-lane"
                       data-lane={lane.type}
+                      data-lane-id={lane.id}
                       key={lane.id}
                     >
                       {head(column)}
+                      {lanePlace(lane)}
                     </div>
                   );
                 })}
@@ -593,6 +652,7 @@ export function Kanban({
                   const { lane } = cell.column;
                   return isFolded(lane) ? (
                     <LaneStrip
+                      {...place(lane)}
                       data-cell={cell.id}
                       data-over={drop?.cell === cell.id || undefined}
                       key={cell.id}
@@ -602,7 +662,12 @@ export function Kanban({
                       <span>{cell.shown.length || null}</span>
                     </LaneStrip>
                   ) : (
-                    <div className="cht-cell" data-cell={cell.id} key={cell.id}>
+                    <div
+                      {...place(lane)}
+                      className="cht-cell"
+                      data-cell={cell.id}
+                      key={cell.id}
+                    >
                       {cards(cell)}
                       {adder(cell.id, lane, starts)}
                     </div>
@@ -623,25 +688,27 @@ export function Kanban({
             {cells.map((cell) => {
               const { lane, older } = cell.column;
               return isFolded(lane) ? (
-                <LaneStrip
+                <LaneStripHead
+                  {...place(lane)}
                   data-cell={cell.id}
-                  data-fold={lane.id}
                   data-over={drop?.cell === cell.id || undefined}
                   key={lane.id}
                   lane={lane}
                   onOpen={() => fold(lane)}
                 >
-                  <LaneMark size={18} type={lane.type} />
-                  <span className="cht-count">{cell.shown.length}</span>
-                  <b>{lane.name}</b>
-                </LaneStrip>
+                  <StripName count={cell.shown.length} lane={lane} />
+                  {lanePlace(lane)}
+                </LaneStripHead>
               ) : (
                 <section
+                  {...place(lane)}
                   aria-label={lane.name}
                   className="cht-lane"
                   data-lane={lane.type}
+                  data-lane-id={lane.id}
                   key={lane.id}
                 >
+                  {lanePlace(lane)}
                   {head(cell.column)}
                   <div className="cht-cards" data-cell={cell.id}>
                     {cards(cell)}
@@ -664,6 +731,14 @@ export function Kanban({
           >
             <CardBody task={drag.task} />
           </div>
+        ) : lifted && liftedColumn ? (
+          <DraggedLane
+            column={liftedColumn}
+            density={density}
+            folded={isFolded(lifted.lane)}
+            height={lifted.height}
+            width={lifted.width}
+          />
         ) : null}
       </DragOverlay>
     </DndContext>

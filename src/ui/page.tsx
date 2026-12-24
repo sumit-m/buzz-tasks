@@ -319,12 +319,26 @@ export function useChanges() {
         : {}),
     });
   };
+  /** In front of another lane, or last when none is named. */
+  const moveLane = (id: string, before: string | undefined) =>
+    attempt(() => board.editLanes({ move: id, ...(before ? { before } : {}) }));
   const copy = (text: string, done: string) =>
     attempt(async () => {
       await navigator.clipboard.writeText(text);
       ui.toast({ message: done });
     });
-  return { archive, attempt, copy, edit, reply, startChat, tell, tick, wait };
+  return {
+    archive,
+    attempt,
+    copy,
+    edit,
+    moveLane,
+    reply,
+    startChat,
+    tell,
+    tick,
+    wait,
+  };
 }
 
 export function useNames() {
