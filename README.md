@@ -1,4 +1,4 @@
-<h1 align="center"><img src="icon.svg" width="40" align="center" alt=""> Channel Tasks</h1>
+<h1 align="center"><img src="icon.svg" width="40" align="absmiddle" alt=""> Channel Tasks</h1>
 
 <p align="center">A task board for every channel in <a href="https://github.com/block/buzz-app">Buzz</a>, shared by its people and its agents</p>
 
