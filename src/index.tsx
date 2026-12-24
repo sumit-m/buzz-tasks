@@ -83,7 +83,7 @@ export function apply(ctx: Context) {
     useSplit: panels.ui.useSplit,
     conversation,
   };
-  const icon = <Icon name="task" />;
+  const icon = <Icon name="board" />;
 
   panels.register({
     id: "tasks",
@@ -176,7 +176,7 @@ function OpenTasks({
   return (
     <ui.IconButton
       aria-label="Tasks"
-      icon={<Icon name="task" />}
+      icon={<Icon name="board" />}
       onClick={() => open(tabOf(channel))}
       size="sm"
       title="Tasks"

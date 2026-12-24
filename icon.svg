@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="32" height="32">
+  <title>Channel Tasks</title>
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4f9dff" />
+      <stop offset="1" stop-color="#1257d6" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#tile)" />
+  <g fill="#fff">
+    <rect x="96" y="104" width="92" height="304" rx="26" fill-opacity=".34" />
+    <rect x="210" y="104" width="92" height="216" rx="26" fill-opacity=".34" />
+    <rect x="324" y="104" width="92" height="136" rx="26" fill-opacity=".34" />
+    <rect x="110" y="118" width="64" height="58" rx="16" />
+    <rect x="110" y="190" width="64" height="58" rx="16" />
+    <rect x="224" y="118" width="64" height="58" rx="16" />
+  </g>
+  <circle cx="348" cy="344" r="92" fill="#fff" />
+  <path d="M306 346l30 30 56-60" fill="none" stroke="#1257d6" stroke-width="28" stroke-linecap="round" stroke-linejoin="round" />
+</svg>

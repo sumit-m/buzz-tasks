@@ -350,7 +350,7 @@ function Pages({ boards, useSplit }: { boards: Boards; useSplit: UseSplit }) {
               : undefined
           }
           frame="none"
-          icon={<Icon name="task" size={24} />}
+          icon={<Icon name="board" size={24} />}
           title="No tasks yet"
         />
       ) : null}
