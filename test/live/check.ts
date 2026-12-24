@@ -492,6 +492,18 @@ async function agents() {
       const task = board.snapshot().tasks.find(({ number }) => number === 1);
       return task?.lane === "doing" && task.priority === "high";
     });
+    await as(kit)("edit", {
+      task: "2",
+      notes: "- [ ] Draft\n- [ ] Proofread",
+    });
+    await Promise.all([
+      as(bo)("edit", { task: "2", tick: "draft" }),
+      as(kit)("edit", { task: "2", tick: "proofread" }),
+    ]);
+    await until("two agents' ticks at once are both there", () => {
+      const task = board.snapshot().tasks.find(({ number }) => number === 2);
+      return task?.notes === "- [x] Draft\n- [x] Proofread";
+    });
     const said = await as(bo)("edit", {
       task: "1",
       assigned_to: [mia.pubkey, "me"],

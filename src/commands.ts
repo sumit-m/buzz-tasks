@@ -8,6 +8,7 @@ import {
   tellAssigned,
   tellWaiting,
 } from "./chat.ts";
+import { type Item, itemsIn, mergedNotes, ticked } from "./checklist.ts";
 import { type Filters, matches, NO_FILTERS } from "./filters.ts";
 import { linkTo, taskIn } from "./links.ts";
 import { DUES } from "./overview.ts";
@@ -192,6 +193,45 @@ async function membersNamed(
   return [...new Set(found)];
 }
 
+const wordsIn = (text: string) =>
+  text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/** The item with all those words and no more, or the only one that has them. */
+function itemNamed(notes: string, wanted: string, done: boolean): Item {
+  const items = itemsIn(notes);
+  const words = ` ${wordsIn(wanted).join(" ")} `;
+  const has = (match: (its: string) => boolean) =>
+    items.filter(({ text }) => match(` ${wordsIn(text).join(" ")} `));
+  const same = has((its) => its === words);
+  const found = same.length ? same : has((its) => its.includes(words));
+  const names = [...new Set(found.map(({ text }) => text))];
+  if (names.length > 1)
+    throw new Error(
+      `"${wanted}" matches ${names.length} checklist items: ${listed(names)}. Use the full text of one.`,
+    );
+  // Of several with the same words, one that isn't so yet.
+  const item = found.find((one) => one.done !== done) ?? found[0];
+  if (!item)
+    throw new Error(
+      `No checklist item matches "${wanted}". Available items: ${listed(items.map(({ text }) => text))}.`,
+    );
+  return item;
+}
+const TICKS = [
+  ["tick", true],
+  ["untick", false],
+] as const;
+const isTicking = (args: Args) => TICKS.some(([name]) => texts(args, name));
+const tickedAs = (args: Args, notes: string) =>
+  TICKS.reduce(
+    (all, [name, done]) =>
+      (texts(args, name) ?? []).reduce(
+        (text, item) => ticked(text, itemNamed(text, item, done), done),
+        all,
+      ),
+    notes,
+  );
+
 const REASON_LENGTH = 200;
 async function waitingIn(desk: Desk, args: Args): Promise<Waiting | undefined> {
   const who = text(args, "waiting_for");
@@ -213,7 +253,7 @@ async function waitingIn(desk: Desk, args: Args): Promise<Waiting | undefined> {
 async function fieldsIn(
   desk: Desk,
   args: Args,
-  was: Pick<Task, "links" | "refs"> & Partial<Pick<Task, "id">>,
+  was: Pick<Task, "links" | "notes" | "refs"> & Partial<Pick<Task, "id">>,
 ): Promise<Partial<TaskFields>> {
   const { labels, lanes, modules } = desk.board.snapshot();
   const cleared = (texts(args, "clear") ?? []).map((name) =>
@@ -253,6 +293,7 @@ async function fieldsIn(
     ),
     ...(title && { title: named(title) }),
     ...(notes && { notes }),
+    ...(isTicking(args) && { notes: tickedAs(args, notes ?? was.notes) }),
     ...(lane && { lane: lane.id }),
     ...(kind && { kind: oneOf("type", KINDS, kind) }),
     ...(priority && { priority: oneOf("priority", PRIORITIES, priority) }),
@@ -468,9 +509,10 @@ export const show: Command = async (desk, args) => {
 
 /** How much of their words two titles share, from 0 to 1. */
 function likeness(a: string, b: string): number {
-  const [mine, theirs] = [a, b].map(
-    (title) => new Set(title.toLowerCase().match(/[\p{L}\p{N}]+/gu)),
-  ) as [Set<string>, Set<string>];
+  const [mine, theirs] = [a, b].map((title) => new Set(wordsIn(title))) as [
+    Set<string>,
+    Set<string>,
+  ];
   const shared = [...mine].filter((word) => theirs.has(word)).length;
   return shared / (mine.size + theirs.size - shared || 1);
 }
@@ -540,7 +582,7 @@ export const add: Command = async (desk, args) => {
   allow(desk, "addTasks");
   const title = named(required(args, "title", "what has to be done."));
   refuseTwin(desk, title, args.confirmed_different === true);
-  const fields = await fieldsIn(desk, args, { links: [], refs: [] });
+  const fields = await fieldsIn(desk, args, { links: [], notes: "", refs: [] });
   const task = await desk.board.addTask({ ...fields, title });
   return [
     `Added ${lineOf(desk, task)}`,
@@ -557,25 +599,36 @@ const FIELD: Partial<Record<keyof TaskFields, string>> = {
   waiting: "waiting for",
 };
 /** Saves over what the agent last read of the task: what others changed since
- * stays, and what both changed is refused. */
+ * stays, and what both changed is refused. Ticking alone goes by the notes as
+ * they are now, and leaves the agent's reading of them as old as it was. */
 async function save(
   desk: Desk,
   task: Task,
   changesTo: (base: Task) => Promise<Partial<TaskFields>>,
+  onlyTicks = false,
 ): Promise<Task> {
   const { board, read } = desk;
-  const base = read.get(task.id) ?? task;
+  const seen = read.get(task.id) ?? task;
+  const base = onlyTicks ? { ...seen, notes: task.notes } : seen;
   const changes = await changesTo(base);
   if (!Object.keys(changes).length)
     throw new Error("Nothing to change: give the fields to change.");
   const result = await board.editTask(base, changes);
   if (result.status === "saved") {
-    if (read.has(task.id)) read.set(task.id, { ...base, ...changes });
+    const notes = onlyTicks
+      ? mergedNotes(task.notes, changes.notes ?? "", seen.notes)
+      : undefined;
+    if (read.has(task.id))
+      read.set(task.id, {
+        ...seen,
+        ...changes,
+        ...(onlyTicks && { notes: notes ?? seen.notes }),
+      });
     return result.task;
   }
   const { fields, task: theirs } = result;
   read.set(task.id, {
-    ...base,
+    ...seen,
     ...Object.fromEntries(fields.map((field) => [field, theirs[field]])),
   });
   const { lanes, modules } = board.snapshot();
@@ -601,7 +654,12 @@ async function save(
 export const edit: Command = async (desk, args) => {
   allow(desk, "editTasks");
   const before = taskGiven(desk, args);
-  const task = await save(desk, before, (base) => fieldsIn(desk, args, base));
+  const task = await save(
+    desk,
+    before,
+    (base) => fieldsIn(desk, args, base),
+    isTicking(args) && !text(args, "notes"),
+  );
   return [`Saved ${lineOf(desk, task)}`, await tell(desk, args, task, before)]
     .filter(Boolean)
     .join("\n");
@@ -620,7 +678,15 @@ export const finish: Command = async (desk, args) => {
     evidence,
     ...(!isDone && done && { lane: done.id }),
   }));
-  return `Finished ${lineOf(desk, task)}`;
+  const open = itemsIn(task.notes).filter((item) => !item.done);
+  return [
+    `Finished ${lineOf(desk, task)}`,
+    open.length
+      ? `Still unticked in the task's checklist: ${listed(open.map((item) => item.text))}`
+      : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
 };
 
 export const remove: Command = async (desk, args) => {

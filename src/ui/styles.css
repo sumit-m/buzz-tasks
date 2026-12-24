@@ -819,9 +819,53 @@
   padding: 0.25rem 0.5rem 0 0.875rem;
 }
 .cht-lane-head h3 {
+  display: flex;
+  min-width: 0;
   margin: 0;
   font-size: 0.875rem;
   font-weight: 600;
+}
+.cht-lane-name {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.cht button.cht-lane-name {
+  margin: 0 -0.375rem;
+  padding: 0.25rem 0.375rem;
+  border-radius: 0.5rem;
+}
+.cht button.cht-lane-name:hover {
+  background: var(--cht-hover);
+}
+/* A folded lane, all of it a button. */
+.cht button.cht-strip {
+  display: flex;
+  flex: 0 0 2.75rem;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.75rem 0;
+  border-radius: 0.75rem;
+  background: var(--cht-lane);
+}
+.cht button.cht-strip:hover {
+  background: color-mix(in srgb, var(--text-standard) 5%, var(--cht-lane));
+}
+.cht button.cht-strip[data-over] {
+  outline: 1.5px dashed color-mix(in srgb, var(--cht-accent) 70%, transparent);
+  outline-offset: -1.5px;
+  background: color-mix(in srgb, var(--cht-accent) 14%, var(--cht-lane));
+}
+.cht-strip > b {
+  overflow: hidden;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  writing-mode: vertical-rl;
 }
 .cht-lane-head .cht-small-tool + span {
   margin-left: -0.375rem;
@@ -925,6 +969,25 @@
   display: flex;
   flex-direction: column;
   gap: var(--card-gap, 0.5rem);
+}
+.cht-cell[data-folded] {
+  flex-basis: 2.75rem;
+}
+.cht .cht-cells > button.cht-strip {
+  color: var(--text-subtle);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+.cht .cht-swimlane button.cht-strip:not([data-over]) {
+  background: color-mix(in srgb, var(--text-standard) 4%, transparent);
+}
+.cht .cht-swimlane button.cht-strip:not([data-over]):hover {
+  background: var(--cht-hover);
+}
+.cht .cht-swimlane-heads button.cht-strip {
+  justify-content: center;
+  gap: 0;
+  padding: 0;
 }
 .cht-swimlane {
   padding-bottom: 0.625rem;
@@ -1291,6 +1354,12 @@
 }
 .cht-notes[role="button"] {
   cursor: text;
+}
+.cht-notes input:enabled {
+  cursor: pointer;
+}
+.cht-notes li:has(> input, > p > input) {
+  list-style: none;
 }
 .cht-text::placeholder {
   color: var(--text-metadata);

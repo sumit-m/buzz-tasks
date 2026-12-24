@@ -1,4 +1,5 @@
 /** A task's versions told as what changed from one to the next. */
+import { ticksBetween } from "./checklist.ts";
 import { addressOf, type Ref, type Relation } from "./relations.ts";
 import type { Task, TaskFields, Waiting } from "./task.ts";
 
@@ -47,6 +48,28 @@ function added<T>(
 }
 
 export const refName = (ref: Ref) => ref.title ?? addressOf(ref) ?? ref.key;
+
+function notesChanged(before: string, after: string): Change[] {
+  if (before === after) return [];
+  const field = "notes";
+  const ticks = ticksBetween(before, after);
+  if (!ticks)
+    return [
+      {
+        field,
+        text: before ? "Changed notes" : "Added notes",
+        was: before,
+        now: after,
+      },
+    ];
+  return [true, false].flatMap((done) => {
+    const items = ticks.filter((tick) => tick.done === done);
+    const names = items.map(({ text }) => `“${text}”`).join(", ");
+    return items.length
+      ? [{ field, text: `${done ? "Ticked" : "Unticked"} ${names}` }]
+      : [];
+  });
+}
 
 /** What `after` changed, without who; empty when only its place in the lane
  * did. */
@@ -127,16 +150,7 @@ export function changesOf(
       link,
     ),
     ...added("refs", before.refs, after.refs, refName, link),
-    ...(before.notes === after.notes
-      ? []
-      : [
-          {
-            field: "notes" as const,
-            text: before.notes ? "Changed notes" : "Added notes",
-            was: before.notes,
-            now: after.notes,
-          },
-        ]),
+    ...notesChanged(before.notes, after.notes),
     ...set("doneWhen", "done when", before.doneWhen, after.doneWhen),
     ...set("evidence", "evidence", before.evidence, after.evidence),
     ...(waited[0] === waited[1]

@@ -111,6 +111,37 @@ test("notes that changed since the agent read them aren't lost", async () => {
   );
 });
 
+test("an agent ticks items by their words, in the notes as they are now", async () => {
+  const { agent, person } = channel();
+  const [bo, mia] = [agent("bo"), await person("mia")];
+  const task = await mia.addTask({
+    title: "Ship it",
+    notes: "- [ ] Write **unit** tests\n- [ ] Write docs\n- [x] Build",
+  });
+  await bo("show", { task: "1" });
+  await mia.editTask(task, { notes: `${task.notes}\n- [ ] Tell Max` });
+  await bo("edit", { task: "1", tick: ["unit tests", "tell max"] });
+  await bo("edit", { task: "1", untick: "build", priority: "high" });
+  const notes =
+    "- [x] Write **unit** tests\n- [ ] Write docs\n- [ ] Build\n- [x] Tell Max";
+  await vi.waitFor(() =>
+    expect(only(mia)).toMatchObject({ notes, priority: "high" }),
+  );
+  await expect(bo("edit", { task: "1", tick: "write" })).rejects.toThrow(
+    "matches 2 checklist items: Write **unit** tests, Write docs",
+  );
+  await expect(bo("edit", { task: "1", tick: "rite docs" })).rejects.toThrow(
+    'No checklist item matches "rite docs". Available items: Write **unit** tests,',
+  );
+  // It never saw Mia's new item, so its own text doesn't go over it.
+  await expect(bo("edit", { task: "1", notes: "Bo's" })).rejects.toThrow(
+    "Tell Max",
+  );
+  expect(await bo("finish", { task: "1", evidence: "Shipped" })).toContain(
+    "Still unticked in the task's checklist: Write docs, Build",
+  );
+});
+
 test("a field left blank keeps its value; clear empties it", async () => {
   const { agent, person } = channel();
   const [bo, mia] = [agent("bo"), await person("mia")];

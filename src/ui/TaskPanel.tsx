@@ -1,5 +1,11 @@
 /** One task: its fields, notes and history. */
 import * as React from "react";
+import {
+  itemsIn,
+  onEnter,
+  withNewItem,
+  withoutEmptyItem,
+} from "../checklist.ts";
 import { dayLabel } from "../dates.ts";
 import { isFound } from "../filters.ts";
 import { changesOf, RELATED, refName } from "../history.ts";
@@ -119,12 +125,15 @@ const TYPING_PAUSE_MS = 2_000;
 /** Text saved when typing pauses and when the person leaves it; what others
  * save meanwhile shows unless it is being typed in. */
 function Text({
+  begin,
   label,
   lines,
   name,
   placeholder,
   task,
 }: {
+  /** What it opens with in place of the task's own, to type on at its end. */
+  begin?: string | undefined;
   label: string;
   lines: "one" | "many";
   name: "title" | "notes" | "doneWhen" | "evidence";
@@ -132,7 +141,8 @@ function Text({
   task: Task;
 }) {
   const { edit } = useChanges();
-  const [typed, setTyped] = React.useState<string>();
+  const [opened] = React.useState(begin);
+  const [typed, setTyped] = React.useState(opened);
   // What is typed over: someone else's change to it since is a clash.
   const over = React.useRef(task);
   const latest = React.useRef({ edit, typed });
@@ -146,11 +156,17 @@ function Text({
     element.style.height = "auto";
     element.style.height = `${element.scrollHeight}px`;
   }, [value]);
+  React.useLayoutEffect(() => {
+    const end = opened?.length;
+    if (end) area.current?.setSelectionRange(end, end);
+  }, [opened]);
   const save = React.useCallback(async () => {
     const { edit, typed } = latest.current;
-    const text = lines === "one" ? typed?.trim() : typed;
+    if (typed === undefined) return;
+    const text =
+      lines === "one" ? typed.trim() : withoutEmptyItem(typed).trimEnd();
     const before = over.current;
-    if (text === undefined || text === before[name]) return;
+    if (text === before[name].trimEnd()) return;
     if (name === "title" && !text) return;
     // Typing goes on while this is saved, over what is being saved.
     over.current = { ...before, [name]: text };
@@ -183,6 +199,20 @@ function Text({
         if (event.key === "Enter" && (lines === "one" || event.ctrlKey)) {
           event.preventDefault();
           leave();
+        } else if (event.key === "Enter" && !event.shiftKey) {
+          const { selectionEnd, selectionStart, value } = field;
+          const next =
+            selectionStart === selectionEnd && onEnter(value, selectionStart);
+          if (next) {
+            event.preventDefault();
+            field.setSelectionRange(next.from, next.to);
+            // As if typed, so that it can be undone.
+            document.execCommand(
+              next.text ? "insertText" : "delete",
+              false,
+              next.text,
+            );
+          }
         }
         onEscape(leave)(event);
       }}
@@ -194,31 +224,105 @@ function Text({
   );
 }
 
-/** Shown as the app shows a message; a press on it edits the text. */
-function Notes({ task }: { task: Task }) {
+const NEAR_PX = 12;
+/** Whether a press was on `box` or just beside it, small as it is. */
+function isOn(
+  box: HTMLElement,
+  { clientX, clientY, target }: React.MouseEvent,
+) {
+  const { height, left, top, width } = box.getBoundingClientRect();
+  return (
+    box === target ||
+    (Math.abs(clientX - left - width / 2) <= NEAR_PX &&
+      Math.abs(clientY - top - height / 2) <= NEAR_PX)
+  );
+}
+
+/** As the app shows a message, which draws a checklist's boxes switched off:
+ * for those who may edit, a press on one ticks its item. */
+function ShownNotes({ task }: { task: Task }) {
   const { conversation, session } = usePage();
   const { Markdown } = conversation.ui;
-  const [editing, setEditing] = React.useState(false);
+  const { tick } = useChanges();
+  const may = useMayEdit(task);
+  const { notes } = task;
+  const items = React.useMemo(() => itemsIn(notes), [notes]);
+  const shown = React.useRef<HTMLDivElement>(null);
+  React.useLayoutEffect(() => {
+    const element = shown.current;
+    if (!element || !may) return;
+    const switchOn = () => {
+      const all = [...element.querySelectorAll("input")];
+      for (const [at, box] of all.entries()) {
+        // Only when it's sure which item each is.
+        box.disabled = all.length !== items.length;
+        box.setAttribute("aria-label", items[at]?.text ?? "");
+      }
+    };
+    switchOn();
+    const drawn = new MutationObserver(switchOn);
+    drawn.observe(element, { childList: true, subtree: true });
+    return () => drawn.disconnect();
+  }, [items, may]);
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: for the boxes in it
+    // biome-ignore lint/a11y/useKeyWithClickEvents: a key on a box clicks it
+    <div
+      onClick={(event) => {
+        const boxes = [...event.currentTarget.querySelectorAll("input")];
+        const item =
+          items[boxes.findIndex((box) => !box.disabled && isOn(box, event))];
+        if (!item) return;
+        event.stopPropagation();
+        void tick(task, item);
+      }}
+      ref={shown}
+    >
+      <Markdown content={notes} scale="message" session={session} />
+    </div>
+  );
+}
+
+/** A press on the notes edits their text. */
+function Notes({ task }: { task: Task }) {
+  const [editing, setEditing] = React.useState<false | "text" | "item">(false);
   const may = useMayEdit(task);
   if (!may)
     return task.notes ? (
       <Section name="Notes">
         <div className="cht-notes">
-          <Markdown content={task.notes} scale="message" session={session} />
+          <ShownNotes task={task} />
         </div>
       </Section>
     ) : null;
   return (
-    <Section name="Notes">
+    <Section
+      action={
+        <Hint text="Add checklist item">
+          <button
+            aria-label="Add checklist item"
+            className="cht-small-tool"
+            onClick={() => setEditing("item")}
+            type="button"
+          >
+            <Icon name="checklist" size={14} />
+          </button>
+        </Hint>
+      }
+      name="Notes"
+    >
       {editing || !task.notes ? (
-        // biome-ignore lint/a11y/noStaticElementInteractions: it only watches focus leave
+        // biome-ignore lint/a11y/noStaticElementInteractions: it only watches the focus
         <div
           onBlur={() => setEditing(false)}
+          onFocus={() => setEditing((as) => as || "text")}
           ref={(box) => {
             if (editing) box?.querySelector("textarea")?.focus();
           }}
         >
           <Text
+            begin={editing === "item" ? withNewItem(task.notes) : undefined}
+            key={editing === "item" ? "item" : "text"}
             label="Notes"
             lines="many"
             name="notes"
@@ -232,19 +336,19 @@ function Notes({ task }: { task: Task }) {
           aria-label="Edit notes"
           className="cht-notes"
           onClick={(event) => {
-            if (!(event.target as Element).closest("a, button"))
-              setEditing(true);
+            if (!(event.target as Element).closest("a, button, input"))
+              setEditing("text");
           }}
           onKeyDown={(event) => {
             if (event.target !== event.currentTarget || event.key !== "Enter")
               return;
             event.preventDefault();
-            setEditing(true);
+            setEditing("text");
           }}
           role="button"
           tabIndex={0}
         >
-          <Markdown content={task.notes} scale="message" session={session} />
+          <ShownNotes task={task} />
         </div>
       )}
     </Section>

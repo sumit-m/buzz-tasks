@@ -208,7 +208,7 @@ describe("links", () => {
   });
 });
 
-test("a task dropped in another swimlane takes what it stands for", () => {
+test("a task dropped or added in a swimlane takes what it stands for", () => {
   const modules = [
     { id: "app", name: "App", description: "", archived: false },
   ];
@@ -223,6 +223,8 @@ test("a task dropped in another swimlane takes what it stands for", () => {
   const [docs, ops, noLabel] = swimlanesOf("label", modules, labels);
   if (!app || !noModule || !docs || !ops || !noLabel) throw new Error();
   expect(app.take(one, noModule)).toEqual({ module: "app" });
+  const added = [app, noModule, ops, noLabel].map(({ starts }) => starts);
+  expect(added).toEqual([{ module: "app" }, {}, { labels: ["ops"] }, {}]);
   expect(ops.take(one, docs)).toEqual({ labels: ["ops"] });
   expect(noLabel.take(one, docs)).toEqual({ labels: [] });
   expect(noLabel.has(task({ labels: ["deleted"] }))).toBe(true);
@@ -264,4 +266,11 @@ test("history says what changed, and leaves out a move within a lane", () => {
   expect(changesOf(next, { ...next, notes: "New" }, names)).toEqual([
     { field: "notes", text: "Added notes", was: "", now: "New" },
   ]);
+  const listed = (notes: string) => task({ notes });
+  expect(
+    said(
+      listed("- [ ] Build\n- [x] Test\n- [ ] Tell"),
+      listed("- [x] Build\n- [ ] Test\n- [x] Tell"),
+    ),
+  ).toEqual(["Ticked “Build”, “Tell”", "Unticked “Test”"]);
 });

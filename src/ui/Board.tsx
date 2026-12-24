@@ -12,9 +12,15 @@ import * as React from "react";
 import { orderAt, toggled } from "../filters.ts";
 import { type Lane, laneFor } from "../settings.ts";
 import { type Swimlane, type Swimlanes, swimlanesOf } from "../swimlanes.ts";
-import type { Priority, Task } from "../task.ts";
-import { Icon, KindTile, PRIORITY_NAME, PriorityMark } from "./icons.tsx";
-import { type LaneDialog, LaneHead } from "./Lanes.tsx";
+import type { Priority, Task, TaskFields } from "../task.ts";
+import {
+  Icon,
+  KindTile,
+  LaneMark,
+  PRIORITY_NAME,
+  PriorityMark,
+} from "./icons.tsx";
+import { type LaneDialog, LaneHead, LaneStrip } from "./Lanes.tsx";
 import { Hint, onEscape, useChanges, usePage } from "./page.tsx";
 import {
   Chips,
@@ -24,7 +30,7 @@ import {
   Waits,
   WaitsLine,
 } from "./parts.tsx";
-import { type CardField, DONE_NAME, useDisplay } from "./view.ts";
+import { type CardField, DONE_NAME, foldOf, useDisplay } from "./view.ts";
 
 export type Column = Readonly<{
   lane: Lane;
@@ -210,14 +216,24 @@ function Card({
   );
 }
 
-function AddTask({ lane, onClose }: { lane: Lane; onClose(): void }) {
+function AddTask({
+  lane,
+  onClose,
+  starts,
+}: {
+  lane: Lane;
+  onClose(): void;
+  starts?: Partial<TaskFields> | undefined;
+}) {
   const { board } = usePage();
   const { attempt } = useChanges();
   const [title, setTitle] = React.useState("");
   const add = async () => {
     if (!title.trim()) return onClose();
     setTitle("");
-    const added = await attempt(() => board.addTask({ title, lane: lane.id }));
+    const added = await attempt(() =>
+      board.addTask({ ...starts, title, lane: lane.id }),
+    );
     if (!added) setTitle((typed) => typed || title);
   };
   return (
@@ -339,11 +355,12 @@ export function Kanban({
   renaming,
   selected,
 }: Props) {
-  const { board, state } = usePage();
+  const { board, channel, state } = usePage();
   const { edit } = useChanges();
-  const [{ density, swimlanes: by }] = useDisplay();
+  const [{ density, foldedLanes, swimlanes: by }, setDisplay] = useDisplay();
+  /** The cell with a field for a new task, or the lane under its head. */
   const [adding, setAdding] = React.useState<string>();
-  const [folded, setFolded] = React.useState<readonly string[]>([]);
+  const [foldedRows, setFoldedRows] = React.useState<readonly string[]>([]);
   const [drag, setDrag] = React.useState<Drag | null>(null);
   const root = React.useRef<HTMLDivElement>(null);
   const drop = useDrop(root, drag);
@@ -405,6 +422,17 @@ export function Kanban({
     });
   };
 
+  const isFolded = (lane: Lane) => foldedLanes.includes(foldOf(channel, lane));
+  const fold = (lane: Lane) => {
+    setDisplay({ foldedLanes: toggled(foldedLanes, foldOf(channel, lane)) });
+    // The lane's other button takes the place of the one pressed.
+    requestAnimationFrame(() =>
+      root.current
+        ?.querySelector<HTMLElement>(`[data-fold="${CSS.escape(lane.id)}"]`)
+        ?.focus({ preventScroll: true }),
+    );
+  };
+
   const cards = ({ id: cell, shown }: Cell) => {
     const slot = drop?.cell === cell ? drop.slot : undefined;
     const others = shown.filter(({ id }) => id !== drag?.task.id);
@@ -445,8 +473,32 @@ export function Kanban({
       count={shown.length}
       lane={lane}
       onDialog={onDialog}
+      onFold={() => fold(lane)}
       {...(mayAdd ? { onAdd: () => setAdding(lane.id) } : {})}
     />
+  );
+  const adder = (id: string, lane: Lane, starts?: Partial<TaskFields>) =>
+    adding === id ? (
+      <AddTask
+        lane={lane}
+        onClose={() => setAdding(undefined)}
+        starts={starts}
+      />
+    ) : mayAdd ? (
+      <button className="cht-add" onClick={() => setAdding(id)} type="button">
+        <Icon name="plus" />
+        New task
+      </button>
+    ) : null;
+  /** The same width for every part of a lane, below its head. */
+  const part = (lane: Lane, content: React.ReactNode) => (
+    <div
+      className="cht-cell"
+      data-folded={isFolded(lane) || undefined}
+      key={lane.id}
+    >
+      {isFolded(lane) ? null : content}
+    </div>
   );
   const addLane = board.can("changeLanes") ? (
     <Hint text="Add lane">
@@ -489,33 +541,42 @@ export function Kanban({
           <div className="cht-swimlanes">
             <div className="cht-swimlane-heads">
               <div className="cht-cells">
-                {columns.map((column) => (
-                  <div
-                    className="cht-lane"
-                    data-lane={column.lane.type}
-                    key={column.lane.id}
-                  >
-                    {head(column)}
-                  </div>
-                ))}
+                {columns.map((column) => {
+                  const { lane, shown } = column;
+                  return isFolded(lane) ? (
+                    <LaneStrip
+                      data-fold={lane.id}
+                      key={lane.id}
+                      lane={lane}
+                      onOpen={() => fold(lane)}
+                    >
+                      <LaneMark size={16} type={lane.type} />
+                      <span>{shown.length}</span>
+                    </LaneStrip>
+                  ) : (
+                    <div
+                      className="cht-lane"
+                      data-lane={lane.type}
+                      key={lane.id}
+                    >
+                      {head(column)}
+                    </div>
+                  );
+                })}
                 {addLane}
               </div>
               {columns.some(({ lane }) => lane.id === adding) ? (
                 <div className="cht-cells">
-                  {columns.map(({ lane }) => (
-                    <div className="cht-cell" key={lane.id}>
-                      {lane.id === adding ? (
-                        <AddTask
-                          lane={lane}
-                          onClose={() => setAdding(undefined)}
-                        />
-                      ) : null}
-                    </div>
-                  ))}
+                  {columns.map(({ lane }) =>
+                    part(
+                      lane,
+                      lane.id === adding ? adder(lane.id, lane) : null,
+                    ),
+                  )}
                 </div>
               ) : null}
             </div>
-            {rows.map(({ cells, swimlane: { key } }) => (
+            {rows.map(({ cells, swimlane: { key, starts } }) => (
               <SwimlaneRow
                 by={by}
                 count={
@@ -523,25 +584,37 @@ export function Kanban({
                     cells.flatMap(({ shown }) => shown.map(({ id }) => id)),
                   ).size
                 }
-                folded={folded.includes(key)}
+                folded={foldedRows.includes(key)}
                 id={key}
                 key={key}
-                onFold={() => setFolded(toggled(folded, key))}
+                onFold={() => setFoldedRows(toggled(foldedRows, key))}
               >
-                {cells.map((cell) => (
-                  <div className="cht-cell" data-cell={cell.id} key={cell.id}>
-                    {cards(cell)}
-                  </div>
-                ))}
+                {cells.map((cell) => {
+                  const { lane } = cell.column;
+                  return isFolded(lane) ? (
+                    <LaneStrip
+                      data-cell={cell.id}
+                      data-over={drop?.cell === cell.id || undefined}
+                      key={cell.id}
+                      lane={lane}
+                      onOpen={() => fold(lane)}
+                    >
+                      <span>{cell.shown.length || null}</span>
+                    </LaneStrip>
+                  ) : (
+                    <div className="cht-cell" data-cell={cell.id} key={cell.id}>
+                      {cards(cell)}
+                      {adder(cell.id, lane, starts)}
+                    </div>
+                  );
+                })}
               </SwimlaneRow>
             ))}
             {columns.some(({ older }) => older) ? (
               <div className="cht-cells">
-                {columns.map(({ lane, older }) => (
-                  <div className="cht-cell" key={lane.id}>
-                    <Older count={older} />
-                  </div>
-                ))}
+                {columns.map(({ lane, older }) =>
+                  part(lane, <Older count={older} />),
+                )}
               </div>
             ) : null}
           </div>
@@ -549,7 +622,20 @@ export function Kanban({
           <>
             {cells.map((cell) => {
               const { lane, older } = cell.column;
-              return (
+              return isFolded(lane) ? (
+                <LaneStrip
+                  data-cell={cell.id}
+                  data-fold={lane.id}
+                  data-over={drop?.cell === cell.id || undefined}
+                  key={lane.id}
+                  lane={lane}
+                  onOpen={() => fold(lane)}
+                >
+                  <LaneMark size={18} type={lane.type} />
+                  <span className="cht-count">{cell.shown.length}</span>
+                  <b>{lane.name}</b>
+                </LaneStrip>
+              ) : (
                 <section
                   aria-label={lane.name}
                   className="cht-lane"
@@ -559,21 +645,7 @@ export function Kanban({
                   {head(cell.column)}
                   <div className="cht-cards" data-cell={cell.id}>
                     {cards(cell)}
-                    {adding === lane.id ? (
-                      <AddTask
-                        lane={lane}
-                        onClose={() => setAdding(undefined)}
-                      />
-                    ) : mayAdd ? (
-                      <button
-                        className="cht-add"
-                        onClick={() => setAdding(lane.id)}
-                        type="button"
-                      >
-                        <Icon name="plus" />
-                        New task
-                      </button>
-                    ) : null}
+                    {adder(lane.id, lane)}
                     <Older count={older} />
                   </div>
                 </section>

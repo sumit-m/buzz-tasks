@@ -8,6 +8,8 @@ export type Swimlane = Readonly<{
   /** The module, priority or label it is for; "" for tasks without one. */
   key: string;
   has(task: Task): boolean;
+  /** What a task added in it starts with. */
+  starts: Partial<TaskFields>;
   /** What a task becomes when dropped in it from `from`. */
   take(task: Task, from: Swimlane): Partial<TaskFields>;
 }>;
@@ -24,6 +26,7 @@ export function swimlanesOf(
       return PRIORITIES.map((priority) => ({
         key: priority,
         has: (task) => task.priority === priority,
+        starts: { priority },
         take: () => ({ priority }),
       }));
     // Tasks keep the ids of deleted modules and labels: those are without.
@@ -33,11 +36,13 @@ export function swimlanesOf(
         ...modules.map(({ id }) => ({
           key: id,
           has: (task: Task) => task.module === id,
+          starts: { module: id },
           take: () => ({ module: id }),
         })),
         {
           key: "",
           has: ({ module }) => !module || !known.has(module),
+          starts: {},
           take: () => ({ module: undefined }),
         },
       ];
@@ -48,6 +53,7 @@ export function swimlanesOf(
         ...labels.map(({ id }) => ({
           key: id,
           has: (task: Task) => task.labels.includes(id),
+          starts: { labels: [id] },
           take: (task: Task, from: Swimlane) => ({
             labels: [
               ...task.labels.filter((one) => one !== from.key && one !== id),
@@ -58,6 +64,7 @@ export function swimlanesOf(
         {
           key: "",
           has: (task) => !task.labels.some((id) => known.has(id)),
+          starts: {},
           take: () => ({ labels: [] }),
         },
       ];

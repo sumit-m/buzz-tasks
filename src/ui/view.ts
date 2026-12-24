@@ -2,7 +2,7 @@
  * display options on this device. */
 import * as React from "react";
 import { type Filters, NO_FILTERS } from "../filters.ts";
-import { LANE_TYPES, type LaneType } from "../settings.ts";
+import { LANE_TYPES, type Lane, type LaneType } from "../settings.ts";
 import { SWIMLANES, type Swimlanes } from "../swimlanes.ts";
 import { PLUGIN_ID } from "../task.ts";
 
@@ -16,6 +16,7 @@ export const CARD_FIELDS = [
   "priority",
   "assignees",
   "due",
+  "checklist",
   "labels",
   "module",
 ] as const;
@@ -34,6 +35,8 @@ export type Display = Readonly<{
   /** The tasks in numbers, in place of that layout. */
   overview: boolean;
   hiddenLanes: readonly LaneType[];
+  /** Those folded to a strip in Kanban, see `foldOf`. */
+  foldedLanes: readonly string[];
   hiddenFields: readonly CardField[];
   swimlanes: Swimlanes;
   density: (typeof DENSITIES)[number];
@@ -42,6 +45,8 @@ export type Display = Readonly<{
   filters: boolean;
   pane: Pane;
 }>;
+/** A lane of one channel: channels start with the same lanes. */
+export const foldOf = (channel: string, { id }: Lane) => `${channel}/${id}`;
 export type View = Readonly<{
   filters: Filters;
   search: string | undefined;
@@ -59,6 +64,7 @@ const DEFAULTS: Display = {
   layout: "kanban",
   overview: false,
   hiddenLanes: [],
+  foldedLanes: [],
   hiddenFields: [],
   swimlanes: "none",
   density: "comfortable",
@@ -80,6 +86,9 @@ function stored(): Display {
       layout: one("layout", ["kanban", "list"]),
       overview: one("overview", [true, false]),
       hiddenLanes: some("hiddenLanes", LANE_TYPES),
+      foldedLanes: Array.isArray(kept.foldedLanes)
+        ? kept.foldedLanes.filter((lane: unknown) => typeof lane === "string")
+        : DEFAULTS.foldedLanes,
       hiddenFields: some("hiddenFields", CARD_FIELDS),
       swimlanes: one("swimlanes", SWIMLANES),
       density: one("density", DENSITIES),

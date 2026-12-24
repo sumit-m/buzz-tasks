@@ -38,7 +38,7 @@ import { ContextMenu } from "./popover.tsx";
 import { type Ask, type Form, TaskMenu } from "./TaskMenu.tsx";
 import { TaskPanel } from "./TaskPanel.tsx";
 import { Search, Toolbar } from "./Toolbar.tsx";
-import { DONE_DAYS, useDisplay, useView } from "./view.ts";
+import { DONE_DAYS, foldOf, useDisplay, useView } from "./view.ts";
 
 export type Services = Readonly<{
   boards: Boards;
@@ -300,7 +300,14 @@ function Pages({ boards, useSplit }: { boards: Boards; useSplit: UseSplit }) {
   /** From the Overview to the tasks, as they were last shown. */
   const show: Show = ({ filters, lane }) => {
     setView({ filters: { ...NO_FILTERS, ...filters }, search: undefined });
-    setDisplay({ overview: false, ...(filters ? { filters: true } : {}) });
+    const wanted = state.lanes.lanes
+      .filter(({ type }) => type === lane)
+      .map((one) => foldOf(channel, one));
+    setDisplay({
+      overview: false,
+      foldedLanes: display.foldedLanes.filter((one) => !wanted.includes(one)),
+      ...(filters ? { filters: true } : {}),
+    });
     setSought(lane);
   };
   React.useLayoutEffect(() => {

@@ -165,6 +165,12 @@ export const OPERATIONS: readonly Operation[] = [
     {
       task,
       ...fields,
+      tick: texts(
+        "Checklist items in the notes to tick, matched by their text.",
+      ),
+      untick: texts(
+        "Checklist items in the notes to untick, matched by their text.",
+      ),
       clear: {
         type: "array",
         items: choice(Object.keys(EMPTIED)),

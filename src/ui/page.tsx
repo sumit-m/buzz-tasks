@@ -10,6 +10,7 @@ import {
   tell as tellInChat,
   tellWaiting,
 } from "../chat.ts";
+import { type Item, ticked } from "../checklist.ts";
 import { laneFor } from "../settings.ts";
 import {
   PLUGIN_ID,
@@ -222,6 +223,16 @@ export function useChanges() {
   };
   const edit = (task: Task, changes: Partial<TaskFields>): Promise<boolean> =>
     attempt(async () => settle(await board.editTask(task, changes), changes));
+  /** On whatever the notes are by then, so there is nothing to settle. */
+  const tick = (task: Task, item: Item): Promise<boolean> =>
+    attempt(async () => {
+      const notes = ticked(task.notes, item, !item.done);
+      const { status } = await board.editTask(task, { notes });
+      if (status === "clash")
+        throw new Error(
+          "That item is gone: someone else changed the checklist in the meantime.",
+        );
+    });
   const post: Post = async (content, to) => {
     const id = to
       ? session.messages?.reply(channel, to.root, content, to.mentions)
@@ -306,7 +317,7 @@ export function useChanges() {
       await navigator.clipboard.writeText(text);
       ui.toast({ message: done });
     });
-  return { archive, attempt, copy, edit, reply, startChat, tell, wait };
+  return { archive, attempt, copy, edit, reply, startChat, tell, tick, wait };
 }
 
 export function useNames() {

@@ -1,5 +1,6 @@
 /** Small pieces several pages show. */
 import * as React from "react";
+import { itemsIn } from "../checklist.ts";
 import { dayLabel } from "../dates.ts";
 import type { Label, Lanes } from "../settings.ts";
 import { isUnfinished, laneFor } from "../settings.ts";
@@ -120,6 +121,14 @@ export const WaitsLine = ({ task }: { task: Task }) => (
   </Waits>
 );
 
+/** How much of the checklist in its notes is done. */
+function useChecklist({ notes }: Task) {
+  return React.useMemo(() => {
+    const items = itemsIn(notes);
+    return { done: items.filter(({ done }) => done).length, all: items.length };
+  }, [notes]);
+}
+
 export function Chips({
   hidden = [],
   task,
@@ -138,7 +147,9 @@ export function Chips({
   const [first] = labels;
   const due = shows("due") && !!task.due;
   const waits = blocked.has(task.id);
-  if (!due && !labels.length && !module && !waits) return null;
+  const { all, done } = useChecklist(task);
+  const checklist = shows("checklist") && all > 0;
+  if (!due && !checklist && !labels.length && !module && !waits) return null;
   return (
     <span className="cht-chips">
       {waits ? (
@@ -150,6 +161,14 @@ export function Chips({
         </Hint>
       ) : null}
       {due ? <DueChip task={task} /> : null}
+      {checklist ? (
+        <Hint text={`Checklist: ${done} of ${all} done`}>
+          <span className="cht-chip">
+            <Icon name="checklist" size={12} />
+            {done}/{all}
+          </span>
+        </Hint>
+      ) : null}
       {first && labels.length > 2 ? (
         <Hint text={labels.map(({ name }) => name).join(", ")}>
           <span className="cht-chip">

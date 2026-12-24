@@ -2,7 +2,7 @@
 import * as React from "react";
 import { LANE_TYPES, type Lane, type LaneType } from "../settings.ts";
 import { Icon, LANE_TYPE_NAME, LaneMark } from "./icons.tsx";
-import { useChanges, usePage } from "./page.tsx";
+import { Hint, useChanges, usePage } from "./page.tsx";
 import { Menu, MenuItem, MenuLine, MenuTitle } from "./popover.tsx";
 
 export type LaneDialog =
@@ -14,11 +14,13 @@ export function LaneHead({
   lane,
   onAdd,
   onDialog,
+  onFold,
 }: {
   count: number;
   lane: Lane;
   onAdd?: () => void;
   onDialog(dialog: LaneDialog): void;
+  onFold?: () => void;
 }) {
   const { board, state } = usePage();
   const { attempt } = useChanges();
@@ -32,11 +34,32 @@ export function LaneHead({
         ...(before ? { before: before.id } : {}),
       }),
     );
+  const name = (
+    <>
+      <LaneMark size={18} type={lane.type} />
+      <span className="cht-cut">{lane.name}</span>
+      <span className="cht-count">{count}</span>
+    </>
+  );
   return (
     <header className="cht-lane-head">
-      <LaneMark size={18} type={lane.type} />
-      <h3 className="cht-cut">{lane.name}</h3>
-      <span className="cht-count">{count}</span>
+      <h3>
+        {onFold ? (
+          <Hint text="Collapse lane">
+            <button
+              aria-expanded
+              className="cht-lane-name"
+              data-fold={lane.id}
+              onClick={onFold}
+              type="button"
+            >
+              {name}
+            </button>
+          </Hint>
+        ) : (
+          <span className="cht-lane-name">{name}</span>
+        )}
+      </h3>
       <span className="cht-space" />
       {onAdd ? (
         <button
@@ -84,6 +107,37 @@ export function LaneHead({
         </Menu>
       ) : null}
     </header>
+  );
+}
+
+/** A folded lane, or its part of a swimlane: a press opens it again. */
+export function LaneStrip({
+  children,
+  lane,
+  onOpen,
+  ...place
+}: {
+  children: React.ReactNode;
+  lane: Lane;
+  onOpen(): void;
+  "data-cell"?: string;
+  "data-over"?: true | undefined;
+  "data-fold"?: string;
+}) {
+  return (
+    <Hint text={`Expand lane: ${lane.name}`}>
+      <button
+        {...place}
+        aria-expanded={false}
+        aria-label={`Expand lane: ${lane.name}`}
+        className="cht-strip"
+        data-lane={lane.type}
+        onClick={onOpen}
+        type="button"
+      >
+        {children}
+      </button>
+    </Hint>
   );
 }
 

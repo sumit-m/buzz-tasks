@@ -97,6 +97,28 @@ describe("tasks", () => {
     });
   });
 
+  test("two people tick at once; an item that is gone is left alone", async () => {
+    const { as, relay } = channel();
+    const [mia, max] = await Promise.all([as("mia"), as("max")]);
+    const task = await mia.addTask({
+      title: "Ship it",
+      notes: "- [ ] Build\n- [ ] Test",
+    });
+    relay.beforeSave = () =>
+      max.editTask(task, { notes: "Soon\n\n- [x] Build\n- [ ] Test" });
+    const notes = "- [ ] Build\n- [x] Test";
+    expect(await mia.editTask(task, { notes })).toMatchObject({
+      status: "saved",
+      task: { notes: "Soon\n\n- [x] Build\n- [x] Test" },
+    });
+    expect(
+      await mia.editTask(
+        { ...task, notes: "- [ ] Lint" },
+        { notes: "- [x] Lint" },
+      ),
+    ).toMatchObject({ status: "clash", fields: ["notes"] });
+  });
+
   test("two people's links both stay, and one taken away goes", async () => {
     const { as, relay } = channel();
     const [mia, max] = await Promise.all([as("mia"), as("max")]);

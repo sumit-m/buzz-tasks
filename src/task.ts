@@ -2,6 +2,7 @@
  * block/buzz#10352) so that it can become one. What that format has no field
  * for is in `ext`, under this plugin's id; notes, which may be longer than
  * `ext` allows, are beside it. */
+import { mergedNotes } from "./checklist.ts";
 import {
   contentOf,
   isObject,
@@ -289,8 +290,8 @@ const same = (a: unknown, b: unknown) =>
   JSON.stringify(a) === JSON.stringify(b);
 
 /** `changes` made to `base`, put on `now` when someone saved in between. Two
- * people adding labels both keep theirs; a field both set to something else is
- * a clash, for the person to settle. */
+ * people adding labels both keep theirs, as do two ticking items in the notes; a
+ * field both set to something else is a clash, for the person to settle. */
 export function rebase(
   base: TaskFields,
   changes: Partial<TaskFields>,
@@ -302,6 +303,14 @@ export function rebase(
     if (same(base[field], now[field]) || same(changes[field], now[field]))
       continue;
     const set = SETS.find((name) => name === field);
+    const notes =
+      field === "notes"
+        ? mergedNotes(base.notes, changes.notes ?? "", now.notes)
+        : undefined;
+    if (notes !== undefined) {
+      next.notes = notes;
+      continue;
+    }
     if (!set) {
       // Of two who move a task within its lane, the later one wins.
       if (field !== "order") clashes.push(field);
