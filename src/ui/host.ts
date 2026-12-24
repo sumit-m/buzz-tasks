@@ -130,6 +130,23 @@ export type PageSession = Session &
       list(): Readonly<{ channels?: readonly Channel[] }>;
       get?(channel: string): Channel | undefined;
     }>;
+    /** Absent where the viewer can't upload. Not in the plugin guide. */
+    attachments?: Readonly<{
+      upload(
+        file: File,
+        channel: string,
+        signal: AbortSignal,
+        progress: (sent: number, total: number) => void,
+      ): Promise<
+        Readonly<{
+          url: string;
+          type: string;
+          size: number;
+          sha256: string;
+          dim?: string;
+        }>
+      >;
+    }>;
     messages?: Readonly<{
       send(
         channel: string,
@@ -160,6 +177,12 @@ export type Relay = Readonly<{
 export type Conversation = Readonly<{
   ui: Readonly<{
     Markdown: Markdown;
+    /** Over the whole window. */
+    ImageViewer?: ComponentType<{
+      src: string;
+      name?: string;
+      onClose(): void;
+    }>;
     /** Absent while nothing provides it, as Channels does. */
     Workspace?: ComponentType<{
       /** Only the messages and the reply box. */

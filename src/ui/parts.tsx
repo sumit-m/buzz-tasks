@@ -9,6 +9,27 @@ import { Icon } from "./icons.tsx";
 import { Hint, type Person, useMembers, usePage } from "./page.tsx";
 import type { CardField } from "./view.ts";
 
+/** A part of a task's panel, under its own heading. */
+export function Section({
+  action,
+  children,
+  name,
+}: {
+  action?: React.ReactNode;
+  children?: React.ReactNode;
+  name: string;
+}) {
+  return (
+    <section aria-label={name} className="cht-section">
+      <header>
+        <h3>{name}</h3>
+        {action}
+      </header>
+      {children}
+    </section>
+  );
+}
+
 const TINTS = ["blue", "green", "yellow", "purple", "orange", "teal", "indigo"];
 const tintOf = (pubkey: string) =>
   TINTS[Number.parseInt(pubkey.slice(0, 6), 16) % TINTS.length];
@@ -149,7 +170,9 @@ export function Chips({
   const waits = blocked.has(task.id);
   const { all, done } = useChecklist(task);
   const checklist = shows("checklist") && all > 0;
-  if (!due && !checklist && !labels.length && !module && !waits) return null;
+  const files = shows("files") ? task.files.length : 0;
+  if (!due && !checklist && !labels.length && !module && !files && !waits)
+    return null;
   return (
     <span className="cht-chips">
       {waits ? (
@@ -189,6 +212,14 @@ export function Chips({
           <span className="cht-chip">
             <Icon name="module" size={12} />
             {module.name}
+          </span>
+        </Hint>
+      ) : null}
+      {files ? (
+        <Hint text={files === 1 ? "1 file" : `${files} files`}>
+          <span className="cht-chip">
+            <Icon name="paperclip" size={12} />
+            {files}
           </span>
         </Hint>
       ) : null}

@@ -35,6 +35,8 @@ export type Page = Readonly<{
   openTask(id: string | undefined): void;
   /** Leaves another task's panel open. */
   closeTask(id: string): void;
+  /** Keeps the board open, also when the page closes, until it is called. */
+  hold(): () => void;
 }>;
 const PageContext = React.createContext<Page | undefined>(undefined);
 export const PageProvider = PageContext.Provider;
@@ -43,6 +45,11 @@ export function usePage(): Page {
   const page = React.useContext(PageContext);
   if (!page) throw new Error("Not inside a task page");
   return page;
+}
+
+export function useMayEdit(task: Task): boolean {
+  const { board } = usePage();
+  return board.can("editTasks") && !task.newer;
 }
 
 /** The app's controls, for what shows both here and in a chat. */

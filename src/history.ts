@@ -1,5 +1,6 @@
 /** A task's versions told as what changed from one to the next. */
 import { ticksBetween } from "./checklist.ts";
+import { isSameFile, type TaskFile } from "./files.ts";
 import { addressOf, type Ref, type Relation } from "./relations.ts";
 import type { Task, TaskFields, Waiting } from "./task.ts";
 
@@ -48,6 +49,28 @@ function added<T>(
 }
 
 export const refName = (ref: Ref) => ref.title ?? addressOf(ref) ?? ref.key;
+
+function filesChanged(
+  before: readonly TaskFile[],
+  after: readonly TaskFile[],
+): Change[] {
+  const without = (some: readonly TaskFile[], others: readonly TaskFile[]) =>
+    some.filter((one) => !others.some((other) => isSameFile(one, other)));
+  const [more, less] = [without(after, before), without(before, after)];
+  const renewed = more.filter(({ name }) =>
+    less.some((old) => old.name === name),
+  );
+  const rest = (some: readonly TaskFile[]) =>
+    some.filter(({ name }) => !renewed.some((one) => one.name === name));
+  const name = (file: TaskFile) => file.name;
+  return [
+    ...added("files", [], renewed, name, ["Replaced file", ""]),
+    ...added("files", rest(less), rest(more), name, [
+      "Added file",
+      "Removed file",
+    ]),
+  ];
+}
 
 function notesChanged(before: string, after: string): Change[] {
   if (before === after) return [];
@@ -150,6 +173,7 @@ export function changesOf(
       link,
     ),
     ...added("refs", before.refs, after.refs, refName, link),
+    ...filesChanged(before.files, after.files),
     ...notesChanged(before.notes, after.notes),
     ...set("doneWhen", "done when", before.doneWhen, after.doneWhen),
     ...set("evidence", "evidence", before.evidence, after.evidence),

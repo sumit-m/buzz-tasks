@@ -1227,8 +1227,11 @@
   padding: 1.125rem;
 }
 .cht-details {
+  position: relative;
   display: flex;
   flex-direction: column;
+  box-sizing: border-box;
+  min-height: 100%;
   padding: 0.25rem 1.125rem 1.125rem;
 }
 .cht-field {
@@ -1373,6 +1376,104 @@
 .cht-text-notes,
 .cht-notes {
   min-height: 4rem;
+}
+.cht-pictures {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
+  gap: 0.5rem;
+  padding: 0.25rem 0;
+}
+.cht-picture {
+  position: relative;
+  aspect-ratio: 4 / 3;
+}
+.cht button.cht-picture-open {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 0.5rem;
+  background: var(--surface-inset);
+  box-shadow: inset 0 0 0 1px var(--cht-line);
+}
+.cht-picture-open img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.cht-picture-tools {
+  position: absolute;
+  top: 0.25rem;
+  right: 0.25rem;
+  display: flex;
+  gap: 0.25rem;
+}
+.cht .cht-picture-tools > .cht-small-tool,
+.cht .cht-picture-tools > .cht-small-tool:hover {
+  background: var(--cht-card);
+}
+@media (hover: hover) {
+  .cht-picture:not(:hover, :focus-within) .cht-picture-tools {
+    opacity: 0;
+  }
+}
+.cht-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+}
+.cht .cht-file-link {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  min-height: 2rem;
+  margin-left: -0.375rem;
+  padding: 0 0.375rem;
+  border-radius: 0.375rem;
+  color: inherit;
+  text-decoration: none;
+}
+.cht button.cht-file-link:hover {
+  background: var(--cht-hover);
+}
+.cht button[aria-busy="true"] {
+  opacity: 0.5;
+  cursor: progress;
+}
+.cht-file-size {
+  flex: none;
+  color: var(--text-metadata);
+  font-size: 0.75rem;
+}
+.cht-file > p {
+  flex-basis: 100%;
+  margin: 0 0 0.375rem 1.5rem;
+  color: var(--cht-red);
+  font-size: 0.8125rem;
+  line-height: 1.1875rem;
+}
+.cht-drop {
+  position: absolute;
+  z-index: 1;
+  inset: 0.25rem 0.5rem 0.5rem;
+  border: 1.5px dashed color-mix(in srgb, var(--cht-accent) 70%, transparent);
+  border-radius: 0.625rem;
+  background: color-mix(in srgb, var(--cht-accent) 14%, var(--cht-panel));
+  opacity: 0.94;
+  pointer-events: none;
+}
+.cht-drop p {
+  position: sticky;
+  top: 40%;
+  margin: 0;
+  padding: 1.5rem;
+  font-weight: 600;
+  text-align: center;
 }
 .cht-link-row {
   display: flex;

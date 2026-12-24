@@ -266,6 +266,19 @@ test("history says what changed, and leaves out a move within a lane", () => {
   expect(changesOf(next, { ...next, notes: "New" }, names)).toEqual([
     { field: "notes", text: "Added notes", was: "", now: "New" },
   ]);
+  const having = (...files: [name: string, hash: string][]) =>
+    task({
+      files: files.map(([name, hash]) => ({
+        name,
+        hash,
+        url: "",
+        type: "",
+        size: 1,
+      })),
+    });
+  expect(
+    said(having(["a", "1"], ["b", "1"]), having(["a", "2"], ["c", "1"])),
+  ).toEqual(["Replaced file a", "Added file c", "Removed file b"]);
   const listed = (notes: string) => task({ notes });
   expect(
     said(

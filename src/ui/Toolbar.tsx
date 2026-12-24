@@ -47,6 +47,7 @@ const FIELD_NAME: Record<CardField, string> = {
   checklist: "Checklist progress",
   labels: "Labels",
   module: "Module",
+  files: "File count",
 };
 const SWIMLANES_NAME: Record<Swimlanes, string> = {
   none: "None",

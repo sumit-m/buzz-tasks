@@ -20,6 +20,7 @@ import { isUnfinished, laneFor } from "../settings.ts";
 import type { Task, TaskFields } from "../task.ts";
 import { Chat } from "./Chat.tsx";
 import { PeopleChoices } from "./choices.tsx";
+import { FileDrop, Files } from "./Files.tsx";
 import {
   Icon,
   KIND_NAME,
@@ -34,14 +35,16 @@ import {
   messageOf,
   onEscape,
   useChanges,
+  useMayEdit,
   useMembers,
   useNames,
   usePage,
   usePeople,
 } from "./page.tsx";
-import { Face, LabelDot, useWaitsForMe, Waits } from "./parts.tsx";
+import { Face, LabelDot, Section, useWaitsForMe, Waits } from "./parts.tsx";
 import { Menu, useCloseMenu } from "./popover.tsx";
 import { type Ask, FieldChoices, type Form, TaskActions } from "./TaskMenu.tsx";
+import { useUploads } from "./uploads.ts";
 
 type FieldName = React.ComponentProps<typeof FieldChoices>["field"];
 
@@ -92,31 +95,6 @@ function Field({
         ) : null}
       </span>
     </div>
-  );
-}
-
-function useMayEdit(task: Task): boolean {
-  const { board } = usePage();
-  return board.can("editTasks") && !task.newer;
-}
-
-function Section({
-  action,
-  children,
-  name,
-}: {
-  action?: React.ReactNode;
-  children?: React.ReactNode;
-  name: string;
-}) {
-  return (
-    <section aria-label={name} className="cht-section">
-      <header>
-        <h3>{name}</h3>
-        {action}
-      </header>
-      {children}
-    </section>
   );
 }
 
@@ -305,7 +283,7 @@ function Notes({ task }: { task: Task }) {
             onClick={() => setEditing("item")}
             type="button"
           >
-            <Icon name="checklist" size={14} />
+            <Icon name="checkbox" size={14} />
           </button>
         </Hint>
       }
@@ -846,6 +824,7 @@ function Details({
   const { person } = useMembers();
   const creator = usePeople(session, task.createdBy ? [task.createdBy] : []);
   const may = useMayEdit(task);
+  const uploads = useUploads(task);
   const lane = laneFor(state.lanes, task);
   const labels = state.labels.filter(({ id }) => task.labels.includes(id));
   const module = state.modules.find(({ id }) => id === task.module);
@@ -868,7 +847,7 @@ function Details({
       </Section>
     ) : null;
   return (
-    <div className="cht-details">
+    <FileDrop className="cht-details" uploads={uploads}>
       <span className="cht-id">
         {task.number ? `#${task.number}` : "No number"}
       </span>
@@ -963,6 +942,7 @@ function Details({
         onAdding={(on) => onFill(on ? "link" : undefined)}
         task={task}
       />
+      <Files task={task} uploads={uploads} />
       <Line
         hint="What finished looks like…"
         label="Done when"
@@ -982,7 +962,7 @@ function Details({
         Created {timestamp(task.createdAt)}
         {task.createdBy ? ` by ${creator(task.createdBy).name}` : null}
       </p>
-    </div>
+    </FileDrop>
   );
 }
 
@@ -1074,12 +1054,15 @@ const TABS = [
   { icon: "chat", name: "Chat" },
   { icon: "history", name: "History" },
 ] as const;
+export type Tab = (typeof TABS)[number]["name"];
 
 export function TaskPanel({
   filling,
   handle,
   onAsk,
   onFill,
+  onTab,
+  tab,
   task,
 }: {
   /** Its form that is open. */
@@ -1088,15 +1071,12 @@ export function TaskPanel({
   handle: React.ReactNode;
   onAsk: Ask;
   onFill(form: Form | undefined): void;
+  onTab(tab: Tab): void;
+  tab: Tab;
   task: Task;
 }) {
   const { openTask } = usePage();
-  const [tab, setTab] =
-    React.useState<(typeof TABS)[number]["name"]>("Details");
   const close = () => openTask(undefined);
-  React.useEffect(() => {
-    if (filling) setTab("Details");
-  }, [filling]);
   return (
     <aside
       aria-label={`Task #${task.number}`}
@@ -1117,7 +1097,7 @@ export function TaskPanel({
             <button
               aria-pressed={tab === name}
               key={name}
-              onClick={() => setTab(name)}
+              onClick={() => onTab(name)}
               type="button"
             >
               <Icon name={icon} />

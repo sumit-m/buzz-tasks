@@ -19,6 +19,7 @@ export const CARD_FIELDS = [
   "checklist",
   "labels",
   "module",
+  "files",
 ] as const;
 export type CardField = (typeof CARD_FIELDS)[number];
 /** Days since they were finished that tasks stay in finished lanes. */

@@ -36,7 +36,7 @@ import {
 } from "./page.tsx";
 import { ContextMenu } from "./popover.tsx";
 import { type Ask, type Form, TaskMenu } from "./TaskMenu.tsx";
-import { TaskPanel } from "./TaskPanel.tsx";
+import { type Tab, TaskPanel } from "./TaskPanel.tsx";
 import { Search, Toolbar } from "./Toolbar.tsx";
 import { DONE_DAYS, foldOf, useDisplay, useView } from "./view.ts";
 
@@ -186,6 +186,7 @@ function Opened({
     closeTask: (task) => {
       if (boards.openTask(channel) === task) boards.show({ channel });
     },
+    hold: () => boards.use(session, channel).done,
   };
   return (
     <UiContext.Provider value={ui}>
@@ -228,6 +229,8 @@ function Pages({ boards, useSplit }: { boards: Boards; useSplit: UseSplit }) {
   const [renaming, setRenaming] = React.useState<string>();
   /** The task whose panel has a form open, and which. */
   const [filling, setFilling] = React.useState<{ id: string; what: Form }>();
+  /** The panel's tab, kept from one task to the next. */
+  const [tab, setTab] = React.useState<Tab>("Details");
   /** The lane to bring into view once the tasks show. */
   const [sought, setSought] = React.useState<LaneType>();
   const [laneDialog, setLaneDialog] = React.useState<LaneDialog>();
@@ -293,6 +296,7 @@ function Pages({ boards, useSplit }: { boards: Boards; useSplit: UseSplit }) {
     if (what === "delete") return setDialog({ kind: what, task });
     openTask(task.id);
     setFilling({ id: task.id, what });
+    setTab("Details");
   };
   const close = () => setDialog(undefined);
   const nothing = columns.every(({ older, shown }) => !shown.length && !older);
@@ -415,6 +419,8 @@ function Pages({ boards, useSplit }: { boards: Boards; useSplit: UseSplit }) {
               filling={filling?.id === open.id ? filling.what : undefined}
               onAsk={onAsk}
               onFill={(what) => setFilling(what && { id: open.id, what })}
+              onTab={setTab}
+              tab={tab}
               task={open}
             />
           ) : null}

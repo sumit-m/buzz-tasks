@@ -149,6 +149,27 @@ describe("tasks", () => {
     ).toHaveLength(2);
   });
 
+  test("two people's files both stay, through later edits too", async () => {
+    const { as } = channel();
+    const [mia, max] = await Promise.all([as("mia"), as("max")]);
+    const task = await mia.addTask({ title: "Ship it" });
+    const file = (name: string) => ({
+      name,
+      url: `https://example.org/media/${name}`,
+      type: "text/plain",
+      size: 1,
+      hash: name,
+    });
+    await max.editTask(task, { files: [file("max.txt")] });
+    await mia.editTask(task, { files: [file("mia.txt")] });
+    const { task: edited } = await max.editTask(task, { priority: "high" });
+    const both = [file("max.txt"), file("mia.txt")];
+    expect(edited.files).toEqual(both);
+    expect(edited.head.tags.filter(([name]) => name === "imeta")).toHaveLength(
+      2,
+    );
+  });
+
   test("two different titles are left for the person to settle", async () => {
     const { as, relay } = channel();
     const [mia, max] = await Promise.all([as("mia"), as("max")]);

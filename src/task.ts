@@ -3,6 +3,7 @@
  * for is in `ext`, under this plugin's id; notes, which may be longer than
  * `ext` allows, are beside it. */
 import { mergedNotes } from "./checklist.ts";
+import { filesOf, fileTag, type TaskFile } from "./files.ts";
 import {
   contentOf,
   isObject,
@@ -60,6 +61,7 @@ export type TaskFields = Readonly<{
   waiting: Waiting | undefined;
   links: readonly Relation[];
   refs: readonly Ref[];
+  files: readonly TaskFile[];
   /** Put away: off the board, with all it had, until restored. */
   archived: boolean;
 }>;
@@ -96,6 +98,7 @@ export const NEW_TASK: TaskFields = {
   waiting: undefined,
   links: [],
   refs: [],
+  files: [],
   archived: false,
 };
 
@@ -176,6 +179,7 @@ export function taskOf(event: RelayEvent): Task | undefined {
       ...(text(url) ? { url: text(url) } : {}),
       ...(text(title) ? { title: text(title) } : {}),
     })),
+    files: filesOf(event),
     archived: ours.archived === true,
     createdBy: text(content.createdBy),
     createdAt: time(content.createdAt) ?? event.created_at,
@@ -186,7 +190,7 @@ export function taskOf(event: RelayEvent): Task | undefined {
   };
 }
 
-/** The tags written from the content; any other tag is kept as it is. */
+/** The tags written from the task; any other tag is kept as it is. */
 export const TASK_TAGS: ReadonlySet<string> = new Set([
   "status",
   "parent",
@@ -195,6 +199,7 @@ export const TASK_TAGS: ReadonlySet<string> = new Set([
   "ref",
   "ext",
   "lane",
+  "imeta",
 ]);
 
 const bytes = (value: unknown) =>
@@ -274,18 +279,21 @@ export function taskSnapshot(
       ...task.refs.map(({ key }) => ["ref", key]),
       ...Object.keys(extensions(content)).map((id) => ["ext", id]),
       ...(task.lane ? [["lane", task.lane]] : []),
+      ...task.files.map((file) => fileTag(file, before)),
     ],
   };
 }
 
-const SETS = ["labels", "assignees", "links", "refs"] as const;
+const SETS = ["labels", "assignees", "links", "refs", "files"] as const;
 /** What tells one of a set from another. */
-const mark = (one: string | Relation | Ref) =>
+const mark = (one: string | Relation | Ref | TaskFile) =>
   typeof one === "string"
     ? one
     : "key" in one
       ? one.key
-      : `${one.kind} ${one.task}`;
+      : "hash" in one
+        ? `${one.hash} ${one.name}`
+        : `${one.kind} ${one.task}`;
 const same = (a: unknown, b: unknown) =>
   JSON.stringify(a) === JSON.stringify(b);
 
