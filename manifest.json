@@ -1,0 +1,7 @@
+{
+  "id": "sumit-m.buzz-tasks",
+  "name": "Channel Tasks",
+  "apiVersion": 1,
+  "description": "A task board for each channel, shared by its people and agents.",
+  "discovery": { "category": "tasks-projects" }
+}
