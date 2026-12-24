@@ -36,11 +36,8 @@ let react$1 = __toESM(react, 1);
 react = __toESM(react);
 
 // src/order.ts
-/** Positions in a lane as text that sorts, so moving a task saves that task
-	* alone: there is always room for one more between any two. */
 	const DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz";
 	const digit = (position, at) => Math.max(0, DIGITS.indexOf(position[at] ?? "0"));
-	/** A position after `before` and ahead of `after`; either may be missing. */
 	function between(before = "", after = "") {
 		if (!after || before >= after) return following(before);
 		let shared = "";
@@ -51,7 +48,6 @@ react = __toESM(react);
 			shared += DIGITS[low];
 		}
 	}
-	/** The next position after the last one, kept short as a lane grows. */
 	function following(last) {
 		if (!last) return "i";
 		const next = DIGITS[digit(last, last.length - 1) + 1];
@@ -59,16 +55,10 @@ react = __toESM(react);
 	}
 
 // node_modules/.pnpm/@noble+hashes@2.0.1/node_modules/@noble/hashes/utils.js
-/**
-	* Utilities for hex, bytes, CSPRNG.
-	* @module
-	*/
-	/*! noble-hashes - MIT License (c) 2022 Paul Miller (paulmillr.com) */
-	/** Checks if something is Uint8Array. Be careful: nodejs Buffer will return true. */
+/*! noble-hashes - MIT License (c) 2022 Paul Miller (paulmillr.com) */
 	function isBytes(a) {
 		return a instanceof Uint8Array || ArrayBuffer.isView(a) && a.constructor.name === "Uint8Array";
 	}
-	/** Asserts something is Uint8Array. */
 	function abytes(value, length, title = "") {
 		const bytes = isBytes(value);
 		const len = value?.length;
@@ -81,35 +71,26 @@ react = __toESM(react);
 		}
 		return value;
 	}
-	/** Asserts a hash instance has not been destroyed / finished */
 	function aexists(instance, checkFinished = true) {
 		if (instance.destroyed) throw new Error("Hash instance has been destroyed");
 		if (checkFinished && instance.finished) throw new Error("Hash#digest() has already been called");
 	}
-	/** Asserts output is properly-sized byte array */
 	function aoutput(out, instance) {
 		abytes(out, void 0, "digestInto() output");
 		const min = instance.outputLen;
 		if (out.length < min) throw new Error("\"digestInto() output\" expected to be of length >=" + min);
 	}
-	/** Zeroize a byte array. Warning: JS provides no guarantees. */
 	function clean(...arrays) {
 		for (let i = 0; i < arrays.length; i++) arrays[i].fill(0);
 	}
-	/** Create DataView of an array for easy byte-level manipulation. */
 	function createView(arr) {
 		return new DataView(arr.buffer, arr.byteOffset, arr.byteLength);
 	}
-	/** The rotate right (circular right shift) operation for uint32 */
 	function rotr(word, shift) {
 		return word << 32 - shift | word >>> shift;
 	}
 	const hasHexBuiltin = /* @__PURE__ */ (() => typeof Uint8Array.from([]).toHex === "function" && typeof Uint8Array.fromHex === "function")();
 	const hexes = /* @__PURE__ */ Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, "0"));
-	/**
-	* Convert byte array to hex string. Uses built-in function, when available.
-	* @example bytesToHex(Uint8Array.from([0xca, 0xfe, 0x01, 0x23])) // 'cafe0123'
-	*/
 	function bytesToHex(bytes) {
 		abytes(bytes);
 		if (hasHexBuiltin) return bytes.toHex();
@@ -117,16 +98,10 @@ react = __toESM(react);
 		for (let i = 0; i < bytes.length; i++) hex += hexes[bytes[i]];
 		return hex;
 	}
-	/**
-	* Converts string to bytes using UTF8 encoding.
-	* Built-in doesn't validate input to be string: we do the check.
-	* @example utf8ToBytes('abc') // Uint8Array.from([97, 98, 99])
-	*/
 	function utf8ToBytes(str) {
 		if (typeof str !== "string") throw new Error("string expected");
 		return new Uint8Array(new TextEncoder().encode(str));
 	}
-	/** Creates function with outputLen, blockLen, create properties from a class constructor. */
 	function createHasher(hashCons, info = {}) {
 		const hashC = (msg, opts) => hashCons(opts).update(msg).digest();
 		const tmp = hashCons(void 0);
@@ -136,7 +111,6 @@ react = __toESM(react);
 		Object.assign(hashC, info);
 		return Object.freeze(hashC);
 	}
-	/** Creates OID opts for NIST hashes, with prefix 06 09 60 86 48 01 65 03 04 02. */
 	const oidNist = (suffix) => ({ oid: Uint8Array.from([
 		6,
 		9,
@@ -152,22 +126,12 @@ react = __toESM(react);
 	]) });
 
 // node_modules/.pnpm/@noble+hashes@2.0.1/node_modules/@noble/hashes/_md.js
-/**
-	* Internal Merkle-Damgard hash utils.
-	* @module
-	*/
-	/** Choice: a ? b : c */
 	function Chi(a, b, c) {
 		return a & b ^ ~a & c;
 	}
-	/** Majority function, true if any two inputs is true. */
 	function Maj(a, b, c) {
 		return a & b ^ a & c ^ b & c;
 	}
-	/**
-	* Merkle-Damgard hash construction base class.
-	* Could be used to create MD5, RIPEMD, SHA1, SHA2.
-	*/
 	var HashMD = class {
 		blockLen;
 		outputLen;
@@ -256,11 +220,6 @@ react = __toESM(react);
 			return this._cloneInto();
 		}
 	};
-	/**
-	* Initial SHA-2 state: fractional parts of square roots of first 16 primes 2..53.
-	* Check out `test/misc/sha2-gen-iv.js` for recomputation guide.
-	*/
-	/** Initial SHA256 state. Bits 0..32 of frac part of sqrt of primes 2..19 */
 	const SHA256_IV = /* @__PURE__ */ Uint32Array.from([
 		0x6a09e667,
 		0xbb67ae85,
@@ -273,17 +232,6 @@ react = __toESM(react);
 	]);
 
 // node_modules/.pnpm/@noble+hashes@2.0.1/node_modules/@noble/hashes/sha2.js
-/**
-	* SHA2 hash function. A.k.a. sha256, sha384, sha512, sha512_224, sha512_256.
-	* SHA256 is the fastest hash implementable in JS, even faster than Blake3.
-	* Check out [RFC 4634](https://www.rfc-editor.org/rfc/rfc4634) and
-	* [FIPS 180-4](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf).
-	* @module
-	*/
-	/**
-	* Round constants:
-	* First 32 bits of fractional parts of the cube roots of the first 64 primes 2..311)
-	*/
 	const SHA256_K = /* @__PURE__ */ Uint32Array.from([
 		0x428a2f98,
 		0x71374491,
@@ -350,9 +298,7 @@ react = __toESM(react);
 		0xbef9a3f7,
 		0xc67178f2
 	]);
-	/** Reusable temporary buffer. "W" comes straight from spec. */
 	const SHA256_W = /* @__PURE__ */ new Uint32Array(64);
-	/** Internal 32-byte base SHA2 hash class. */
 	var SHA2_32B = class extends HashMD {
 		constructor(outputLen) {
 			super(64, outputLen, 8, false);
@@ -421,7 +367,6 @@ react = __toESM(react);
 			clean(this.buffer);
 		}
 	};
-	/** Internal SHA2-256 hash class. */
 	var _SHA256 = class extends SHA2_32B {
 		A = SHA256_IV[0] | 0;
 		B = SHA256_IV[1] | 0;
@@ -435,19 +380,9 @@ react = __toESM(react);
 			super(32);
 		}
 	};
-	/**
-	* SHA2-256 hash function from RFC 4634. In JS it's the fastest: even faster than Blake3. Some info:
-	*
-	* - Trying 2^128 hashes would get 50% chance of collision, using birthday attack.
-	* - BTC network is doing 2^70 hashes/sec (2^95 hashes/year) as per 2025.
-	* - Each sha256 hash is executing 2^18 bit operations.
-	* - Good 2024 ASICs can do 200Th/sec with 3500 watts of power, corresponding to 2^36 hashes/joule.
-	*/
 	const sha256 = /* @__PURE__ */ createHasher(() => new _SHA256(), /* @__PURE__ */ oidNist(1));
 
 // src/record.ts
-/** NIP-AR artifacts (kind 45010), the records everything is kept in: each
-	* save is a whole revision that names the one before it. */
 	const RECORD_KIND = 45010;
 	const tag = (event, name) => event.tags.find((entry) => entry[0] === name)?.[1];
 	const recordOf = (event) => tag(event, "d") ?? "";
@@ -462,11 +397,7 @@ react = __toESM(react);
 		"prev",
 		"root"
 	]);
-	/** Tags that belong to one signature or one text, never copied to the next. */
 	const NOT_KEPT = /* @__PURE__ */ new Set(["auth", "preview"]);
-	/** The next revision of `head`, or the first one. A deleted record comes back
-	* as a restore. Tags on `head` that neither the envelope nor `owned` names are
-	* kept, as another client may have put them there. */
 	function revision(at, head, next, owned = /* @__PURE__ */ new Set()) {
 		const kept = (head?.tags ?? []).filter(([name = ""]) => !ENVELOPE.has(name) && !NOT_KEPT.has(name) && !owned.has(name));
 		return {
@@ -505,8 +436,6 @@ react = __toESM(react);
 		["type", type],
 		["op", op]
 	];
-	/** NIP-AR's derived identity: everyone who makes the record `key` of `type` in
-	* `channel` arrives at the same id, so only one of them can create it. */
 	function derivedId(channel, type, key) {
 		const hash = bytesToHex(sha256(utf8ToBytes(`nip-ar-artifact\0${channel}\0${type}\0${key}`)));
 		const variant = (Number.parseInt(hash.slice(16, 18), 16) & 63 | 128).toString(16).padStart(2, "0");
@@ -519,7 +448,6 @@ react = __toESM(react);
 		].join("-");
 	}
 	const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
-	/** A record's content, or undefined when it isn't a JSON object. */
 	function contentOf(event) {
 		try {
 			const value = JSON.parse(event.content);
@@ -528,8 +456,6 @@ react = __toESM(react);
 			return;
 		}
 	}
-	/** Revisions from first to last by what each one replaced: signers choose
-	* their own `created_at`, so it doesn't order them. */
 	function inOrder(revisions) {
 		const after = new Map(revisions.map((event) => [tag(event, "prev"), event]));
 		const known = new Set(revisions.map(({ id }) => id));
@@ -544,7 +470,6 @@ react = __toESM(react);
 		}
 		return ordered;
 	}
-	/** Brings a deleted record back as `last`, its revision before the deletion. */
 	function restoration(deleted, last) {
 		return revision({
 			channel: tag(last, "h") ?? "",
@@ -576,24 +501,19 @@ react = __toESM(react);
 		changeLanes: "admins"
 	};
 	const isAdmin = (role) => role === "owner" || role === "admin";
-	/** Whether `role` may do `action`. Changing permissions is always the owner's
-	* and admins'; without a role, or as a guest, nothing is allowed. */
 	function may(role, action, permissions) {
 		if (isAdmin(role)) return true;
 		if (role !== "member" && role !== "bot") return false;
 		return action !== "changePermissions" && permissions[action] === "everyone";
 	}
-	/** The relay-signed member list (kind 39002). */
 	const rosterOf = (event) => new Map(event?.tags.flatMap(([name, pubkey, , role]) => name === "p" && pubkey ? [[pubkey, role || "member"]] : []));
 	const PUT_MEMBER = 9e3;
 	const REMOVED = 9001;
 	const JOINED = 9021;
 	const LEFT = 9022;
-	/** The channel's own record of who had which role when. */
 	const CREATED = 9007;
 	const MEMBER_CHANGES = [PUT_MEMBER, REMOVED];
 	const OWN_CHANGES = [JOINED, LEFT];
-	/** The role `pubkey` had at `time`, from those events. */
 	function roleAt(changes, pubkey, time) {
 		let role;
 		for (const event of [...changes].sort((a, b) => a.created_at - b.created_at)) {
@@ -608,7 +528,6 @@ react = __toESM(react);
 	}
 
 // src/settings.ts
-/** What a channel sets for its tasks: lanes, permissions, labels, modules. */
 	const LANE_TYPES = [
 		"backlog",
 		"todo",
@@ -660,8 +579,6 @@ react = __toESM(react);
 	};
 	const isUnfinished = ({ type }) => type !== "done" && type !== "canceled";
 	const hasWhatItNeeds = (lanes) => lanes.some(({ type }) => type === "done") && lanes.some(isUnfinished);
-	/** Another client's lanes as far as they can be used, or undefined when tasks
-	* would have nowhere to be. */
 	function lanesOf(event) {
 		const content = contentOf(event);
 		if (!Array.isArray(content?.lanes)) return void 0;
@@ -685,8 +602,6 @@ react = __toESM(react);
 			moved: Object.fromEntries(Object.entries(moved).filter((entry) => typeof entry[1] === "string"))
 		};
 	}
-	/** The lane a task is in: its own, the one its deleted lane's tasks went to,
-	* or, for a task from another client, the first that fits its status. */
 	function laneFor({ lanes, moved }, task) {
 		const visited = /* @__PURE__ */ new Set();
 		for (let id = task.lane; id && !visited.has(id); id = moved[id]) {
@@ -747,7 +662,6 @@ react = __toESM(react);
 		};
 		return Object.fromEntries(ACTIONS.map((action) => [action, audience(action)]));
 	}
-	/** The names of the app's own tints. */
 	const COLORS = [
 		"blue",
 		"green",
@@ -760,7 +674,6 @@ react = __toESM(react);
 		"indigo",
 		"gray"
 	];
-	/** What a label or module is called; undefined when it can't be read. */
 	function nameOf(event) {
 		const name = contentOf(event)?.name;
 		return typeof name === "string" && name.trim() ? name : void 0;
@@ -784,12 +697,10 @@ react = __toESM(react);
 			color: COLORS.includes(color) ? color : "gray"
 		} : void 0;
 	}
-	/** The colour the fewest labels have, in the order of `COLORS`. */
 	function nextColor(labels) {
 		const uses = (color) => labels.filter((label) => label.color === color).length;
 		return COLORS.reduce((best, color) => uses(color) < uses(best) ? color : best);
 	}
-	/** One line, as a title or name is kept. */
 	function named(text) {
 		const name = text.replace(/\s+/g, " ").trim();
 		if (!name) throw new Error("Enter a name.");
@@ -797,7 +708,6 @@ react = __toESM(react);
 		return name;
 	}
 	const sameName = (a, b) => a.toLowerCase() === b.toLowerCase();
-	/** `content` with `fields` changed: what other versions added stays. */
 	const withFields = (content, fields) => JSON.stringify({
 		version: 1,
 		...content,
@@ -805,7 +715,6 @@ react = __toESM(react);
 	});
 
 // src/relations.ts
-/** What a task is linked to: other tasks of the channel, and addresses. */
 	const RELATIONS = [
 		"blocks",
 		"blockedBy",
@@ -818,8 +727,6 @@ react = __toESM(react);
 	};
 	const GITHUB = /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/(pull|issues)\/(\d+)\/?$/i;
 	const LINEAR = /^https:\/\/linear\.app\/[^/]+\/issue\/([a-z0-9]+-\d+)(\/|$)/i;
-	/** `address` under the key NIP-TK gives it, so every client writes the same
-	* one; undefined when it is no link. */
 	function refOf(address) {
 		const text = address.trim();
 		if (!URL.canParse(text) || /[\s<>]/.test(text)) return void 0;
@@ -839,9 +746,7 @@ react = __toESM(react);
 			url: href
 		};
 	}
-	/** Where a reference leads, if anywhere. */
 	const addressOf = ({ key, url }) => url ?? (/^url:(https?|buzz):/.test(key) ? key.slice(4) : void 0);
-	/** Every relation of `task`, as seen from it, those kept on others too. */
 	function relationsOf(task, tasks) {
 		const found = /* @__PURE__ */ new Map();
 		const add = (relation) => found.set(`${relation.kind} ${relation.task}`, relation);
@@ -852,7 +757,6 @@ react = __toESM(react);
 		});
 		return [...found.values()];
 	}
-	/** What is left to save, on either task, for `task` to lose `relation`. */
 	function unlinked(task, relation, tasks) {
 		const other = tasks.find(({ id }) => id === relation.task);
 		const without = (from, kind, to) => {
@@ -864,7 +768,6 @@ react = __toESM(react);
 		};
 		return [...without(task, relation.kind, relation.task), ...other ? without(other, FROM_THE_OTHER[relation.kind], task.id) : []];
 	}
-	/** The tasks that wait for one that isn't finished or archived. */
 	function blockedTasks(tasks, lanes) {
 		const unfinished = new Set(tasks.filter((task) => !task.archived && !["done", "canceled"].includes(laneFor(lanes, task).type)).map(({ id }) => id));
 		const blocked = /* @__PURE__ */ new Set();
@@ -876,10 +779,6 @@ react = __toESM(react);
 	}
 
 // src/task.ts
-/** A task, written in the shape of upstream's proposed task format (NIP-TK,
-	* block/buzz#10352) so that it can become one. What that format has no field
-	* for is in `ext`, under this plugin's id; notes, which may be longer than
-	* `ext` allows, are beside it. */
 	const PLUGIN_ID = "sumit-m.buzz-tasks";
 	const TASK_VERSION = 1;
 	const CONTENT_BYTES = 32768;
@@ -916,7 +815,6 @@ react = __toESM(react);
 		refs: [],
 		archived: false
 	};
-	/** Tasks saved without a place in their lane go last, by number. */
 	const unplaced = (number) => `z${(Number(number) || 0).toString(36).padStart(5, "0")}`;
 	const text$2 = (value) => typeof value === "string" ? value : "";
 	const optional = (value) => text$2(value) || void 0;
@@ -936,7 +834,6 @@ react = __toESM(react);
 			by: text$2(by)
 		};
 	}
-	/** The task in `event`, reading what it can: agents write these by hand. */
 	function taskOf(event) {
 		const content = contentOf(event);
 		const title = text$2(content?.title).trim() || tag(event, "title");
@@ -988,7 +885,6 @@ react = __toESM(react);
 			head: event
 		};
 	}
-	/** The tags written from the content; any other tag is kept as it is. */
 	const TASK_TAGS = /* @__PURE__ */ new Set([
 		"status",
 		"parent",
@@ -999,8 +895,6 @@ react = __toESM(react);
 		"lane"
 	]);
 	const bytes = (value) => new TextEncoder().encode(JSON.stringify(value)).length;
-	/** `task` as a whole revision, over what `before` held: fields and other
-	* plugins' blocks that this version doesn't know stay. */
 	function taskSnapshot(task, now, before) {
 		const was = before && contentOf(before);
 		const title = named(task.title);
@@ -1069,12 +963,8 @@ react = __toESM(react);
 		"links",
 		"refs"
 	];
-	/** What tells one of a set from another. */
 	const mark = (one) => typeof one === "string" ? one : "key" in one ? one.key : `${one.kind} ${one.task}`;
 	const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-	/** `changes` made to `base`, put on `now` when someone saved in between. Two
-	* people adding labels both keep theirs; a field both set to something else is
-	* a clash, for the person to settle. */
 	function rebase(base, changes, now) {
 		const next = { ...changes };
 		const clashes = [];
@@ -1101,7 +991,6 @@ react = __toESM(react);
 	}
 
 // src/board.ts
-/** One channel's tasks, kept current while open, and every change to them. */
 	const TYPE = {
 		task: "buzz-tasks.task",
 		lanes: "buzz-tasks.lanes",
@@ -1115,18 +1004,13 @@ react = __toESM(react);
 		TYPE.label,
 		TYPE.module
 	];
-	/** Whether channels of that type have tasks. */
 	const hasTasks = (channelType) => channelType === "stream" || channelType === "forum";
 	const ATTEMPTS = 8;
-	/** Derived ids asked for at once; the relay takes at most 256 values. */
 	const NUMBERS_AT_ONCE = 200;
 	const SAVE_MS = 2e4;
-	/** How many seconds to wait for a relay over its limit: loading can take its
-	* time, a person who saved can't be left wondering. */
 	const READ_WAIT = 90;
 	const SAVE_WAIT = 10;
 	const RETRY_MS = 1e4;
-	/** What the relay takes as the start of a conversation. */
 	const CHAT_KINDS = [
 		9,
 		40002,
@@ -1141,7 +1025,6 @@ react = __toESM(react);
 		2400,
 		4800
 	];
-	/** The most the app reads at once. */
 	const READ_LIMIT = 500;
 	function openBoard(port, now = () => Math.floor(Date.now() / 1e3)) {
 		const { channel, viewer } = port;
@@ -1217,8 +1100,6 @@ react = __toESM(react);
 			return found;
 		};
 		const settingId = (type) => derivedId(channel, type, "channel");
-		/** A setting as last saved by someone who might, by revision: anyone who can
-		* write in the channel can overwrite it on the relay. */
 		const trusted = /* @__PURE__ */ new Map();
 		const wasAdmin = async (event) => {
 			if (isAdmin(state.roster.get(event.pubkey))) return true;
@@ -1243,8 +1124,6 @@ react = __toESM(react);
 			]);
 			return isAdmin(roleAt(changes.flat(), event.pubkey, event.created_at));
 		};
-		/** The same for one that isn't in the live set: never saved, or deleted by
-		* anyone at all. Asked once each time it goes missing. */
 		const missing = /* @__PURE__ */ new Map();
 		const lastTrusted = async (newest) => {
 			if (trusted.has(newest.id)) return trusted.get(newest.id);
@@ -1269,8 +1148,6 @@ react = __toESM(react);
 		};
 		const ordered = (tasks) => tasks.sort((a, b) => a.order === b.order ? (a.number ?? 0) - (b.number ?? 0) : a.order < b.order ? -1 : 1);
 		const byName = (a, b) => a.name.localeCompare(b.name);
-		/** Tasks as last read, and what this device is changing on them, which
-		* shows before it is saved. */
 		let known = [];
 		const pending = /* @__PURE__ */ new Map();
 		const shown = () => ordered(known.map((task) => ({
@@ -1384,7 +1261,6 @@ react = __toESM(react);
 			if (state.status !== "ready") throw new Error("Tasks are still loading.");
 			if (!can(action)) throw new Error("You can't do that in this channel.");
 		};
-		/** Saves, and shows it at once. False when someone else saved first. */
 		async function save(template) {
 			const signal = deadline();
 			let outcome = await port.save(template, signal);
@@ -1411,8 +1287,6 @@ react = __toESM(react);
 		}
 		const current = async (id) => heads().get(id) ?? await readHead(id);
 		const lost = () => /* @__PURE__ */ new Error("Others keep changing this. Try again.");
-		/** Changes the record `id`, again on each newer version until it's saved.
-		* `next` makes the content from what is there now. */
 		async function change(id, next) {
 			let head = await current(id);
 			for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
@@ -1435,8 +1309,6 @@ react = __toESM(react);
 			};
 		};
 		const endOf = (lane) => between(state.tasks.filter((task) => laneFor(state.lanes, task).id === lane).at(-1)?.order);
-		/** The tasks numbered from `from`, deleted ones too, and the first number
-		* after them that none has or had. */
 		async function numbered(from) {
 			const heads = [];
 			for (let start = from;; start += NUMBERS_AT_ONCE) {
@@ -1483,8 +1355,6 @@ react = __toESM(react);
 			throw lost();
 		}
 		const queues = /* @__PURE__ */ new Map();
-		/** Shows `changes` to `base` at once and saves them after this device's
-		* earlier ones to the same task. */
 		async function editTask(base, changes) {
 			check("editTasks");
 			const { id } = base;
@@ -1508,8 +1378,6 @@ react = __toESM(react);
 			queues.set(id, settled);
 			return saving;
 		}
-		/** Saves `changes` to `base` as it was shown. When someone saved meanwhile,
-		* only the changed fields go on top of theirs. */
 		async function saveEdit(base, changes) {
 			let clash;
 			const event = await change(base.id, (head) => {
@@ -1551,7 +1419,6 @@ react = __toESM(react);
 			};
 		}
 		const remove = (id) => change(id, (head) => head && !isDeletion(head) ? deletion(head) : void 0).then(() => {});
-		/** Those that can come back, the last deleted first. */
 		async function deletedTasks() {
 			check("deleteTasks");
 			const deletions = (await numbered(1)).heads.filter(isDeletion);
@@ -1581,20 +1448,17 @@ react = __toESM(react);
 			if (!last) throw new Error("This task is no longer kept.");
 			await change(id, (head) => head && isDeletion(head) ? restoration(head, last) : void 0);
 		}
-		/** Whether a message is in the channel, and not deleted. */
 		const hasMessage = async (id) => (await read({
 			ids: [id],
 			kinds: CHAT_KINDS,
 			"#h": [channel],
 			limit: 1
 		})).length > 0;
-		/** Every saved version, oldest first; a deletion has no task. */
 		const history = async (id) => (await readRevisions(id)).map((event) => ({
 			by: event.pubkey,
 			at: event.created_at,
 			task: isDeletion(event) ? void 0 : taskOf(event)
 		}));
-		/** Saves a setting over the newest revision, from the one that counts. */
 		async function saveSetting(type, title, next, whoever = false) {
 			const id = settingId(type);
 			for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
@@ -1626,7 +1490,6 @@ react = __toESM(react);
 			});
 		}
 		const collection = (type) => type === TYPE.label ? state.labels : state.modules;
-		/** Makes a label or module, or finds the one of that name. */
 		async function addNamed(type, text, fields) {
 			check("editLabels");
 			const name = named(text);
@@ -1689,7 +1552,6 @@ react = __toESM(react);
 				stopChannel();
 				listeners.clear();
 			},
-			/** Reads everything again after an error. */
 			retry: start,
 			can,
 			addTask,
@@ -1701,8 +1563,6 @@ react = __toESM(react);
 			deletedTasks,
 			restoreTask,
 			hasMessage,
-			/** Resolves once the relay has a message just sent: only then can a task
-			* name it as its chat. False when it doesn't arrive. */
 			async messageArrives(id) {
 				for (const wait of ARRIVAL_WAITS) {
 					await new Promise((done) => setTimeout(done, wait));
@@ -1717,7 +1577,6 @@ react = __toESM(react);
 			addModule: (name) => addNamed(TYPE.module, name, {}),
 			editLabel: (id, fields) => editNamed(TYPE.label, id, fields),
 			editModule: (id, fields) => editNamed(TYPE.module, id, fields),
-			/** Tasks keep a deleted label or module's id, and show nothing for it. */
 			deleteLabel: async (id) => {
 				check("deleteLabels");
 				await remove(id);
@@ -1728,9 +1587,6 @@ react = __toESM(react);
 			}
 		};
 	}
-	/** Waits as long as a relay over its limit, or the app pausing for it, asks
-	* for; throws `otherwise` when that isn't what `message` says, when it is over
-	* `most` seconds, or when `signal` ends first. */
 	async function waitOut(message, signal, most, otherwise) {
 		const asked = /retry in (\d+)s/.exec(message)?.[1];
 		if (!asked && !/rate-limited/.test(message)) throw otherwise;
@@ -1750,7 +1606,6 @@ react = __toESM(react);
 
 // src/host.ts
 	const ANSWER_MS = 8e3;
-	/** The relay's own words for a refusal; without any, it may have been saved. */
 	function refusalOf(reason) {
 		if (/^conflict:/.test(reason)) return "conflict";
 		if (/^rate-limited:|retry in \d+s/.test(reason)) return "busy";
@@ -1822,9 +1677,6 @@ react = __toESM(react);
 	}
 
 // src/boards.ts
-/** One open board a channel, shared by its tab and the cards in chats, and
-	* which task each channel's tab shows. */
-	/** Kept this long after its last use, as chats scroll and tabs switch. */
 	const LINGER_MS = 3e4;
 	function createBoards() {
 		const held = /* @__PURE__ */ new Map();
@@ -1837,7 +1689,6 @@ react = __toESM(react);
 		const opened = /* @__PURE__ */ new Map();
 		const listeners = /* @__PURE__ */ new Set();
 		return {
-			/** Throws where the session can't keep tasks. */
 			use(session, channel) {
 				if (held.get(channel)?.session !== session) drop(channel);
 				let entry = held.get(channel);
@@ -1878,16 +1729,12 @@ react = __toESM(react);
 	}
 
 // src/links.ts
-/** Addresses of a channel's tasks, and the message that tells someone about
-	* one. */
 	const PAGE$1 = "tasks";
 	const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 	function linkTo({ channel, task }) {
 		const place = `buzz://plugin?id=${PLUGIN_ID}&page=${PAGE$1}&route.channel=${channel}`;
 		return task ? `${place}&route.task=${task}` : place;
 	}
-	/** What the app opens a channel's tab by: one tab a channel, whichever task a
-	* link was to. */
 	const tabOf = (channel) => `${PLUGIN_ID}:${channel}`;
 	function channelOfTab(target) {
 		const channel = target.slice(PLUGIN_ID.length + 1);
@@ -1921,25 +1768,19 @@ react = __toESM(react);
 		} : void 0;
 	}
 	const ABOUT = /^(?:@(.+) I assigned you )?#\d+: .*\n(\S+)$/;
-	/** Starts a task's chat: it says which task without the plugin too. */
 	const chatMessage = (task, channel) => `#${task.number}: ${task.title}\n${linkTo({
 		channel,
 		task: task.id
 	})}`;
-	/** Reads well without the plugin, and to an agent. */
 	const assignedMessage = (names, task, channel) => `${names.map((name) => `@${name}`).join(" ")} I assigned you ${chatMessage(task, channel)}`;
-	/** Asks whom a task waits for. */
 	const waitingMessage = (name, reason, { id, number }, channel) => `@${name} #${number} is waiting for you: ${reason}\n${linkTo({
 		channel,
 		task: id
 	})}`;
-	/** Tells whoever asked that the task can go on. */
 	const waitedMessage = (name, reason, { id, number }, channel) => `@${name} #${number} isn't waiting any more, so it can go on. It waited for: ${reason}\n${linkTo({
 		channel,
 		task: id
 	})}`;
-	/** The task a message is about, when it is nothing but its link, starts its
-	* chat or tells people they were assigned it; `told` are their names. */
 	function messageTask(content) {
 		const text = content.trim();
 		const about = ABOUT.exec(text);
@@ -1951,7 +1792,6 @@ react = __toESM(react);
 	}
 
 // src/dates.ts
-/** Days as `YYYY-MM-DD` where the viewer is, with no time or zone. */
 	const pad = (value) => String(value).padStart(2, "0");
 	const dayOf = (date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 	function dateOf(day, days = 0) {
@@ -1959,12 +1799,10 @@ react = __toESM(react);
 		return new Date(year, month - 1, date + days);
 	}
 	const addDays = (day, days) => dayOf(dateOf(day, days));
-	/** The first of the month that many away. */
 	const addMonths = (day, months) => {
 		const date = dateOf(day);
 		return dayOf(new Date(date.getFullYear(), date.getMonth() + months, 1));
 	};
-	/** The weeks that `day`'s month is in, whole, from a Sunday. */
 	function monthDays(day) {
 		const first = addMonths(day, 0);
 		const start = addDays(first, -dateOf(first).getDay());
@@ -1991,20 +1829,13 @@ react = __toESM(react);
 	}
 
 // src/agent.ts
-/** Connects an agent to a channel's board, as itself: it sees and may do what
-	* its own role in the channel allows, never what its owner's does. */
-	/** Records asked for at once. An agent's answer may be 8 MB and a record is
-	* at most some 35 KB; without a limit the relay stops at 100 unasked. */
 	const PAGE = 200;
-	/** As many as the relay keeps live for the app, and its words for more, which
-	* make the board leave finished tasks out. */
 	const MOST = 4096;
 	const TOO_MANY = "error: sync set exceeds max_events";
 	const CALL_MS = 6e4;
 	const MESSAGE = 9;
 	const PROFILE = 0;
 	const messageOf$1 = (error) => error instanceof Error ? error.message : String(error);
-	/** Buzz puts words of its own before the relay's reason. */
 	const REASON = /\b(conflict|duplicate|rate-limited|restricted|forbidden|auth-required|blocked|invalid):.*/s;
 	const UNCONFIRMED = /event ([0-9a-f]{64}) unconfirmed/;
 	function agentPort(client, relay, channel, signal) {
@@ -2027,7 +1858,6 @@ react = __toESM(react);
 			viewer: client.pubkey,
 			relay,
 			read,
-			/** Read once: a call is over before anything there matters again. */
 			live(filter) {
 				let set = {
 					status: "loading",
@@ -2089,7 +1919,6 @@ react = __toESM(react);
 			return;
 		}
 	}
-	/** Runs `work` at the channel's board, loaded for it and closed after. */
 	async function atBoard(client, channel, read, work) {
 		const relay = client.relayAuthor ?? await client.relayAuthorLookup?.();
 		if (!relay) throw new Error("Tasks aren't available in this community.");
@@ -2160,31 +1989,23 @@ react = __toESM(react);
 	}
 
 // src/chat.ts
-/** Posts the task in the channel and makes the thread below it its chat,
-	* unless someone started one meanwhile. */
 	async function newChat(board, channel, task, post) {
 		const thread = await post(chatMessage(task, channel));
 		if (!await board.messageArrives(thread)) throw new Error("The message couldn't be sent.");
 		if (board.can("editTasks")) await board.editTask(task, { thread });
 		return thread;
 	}
-	/** The task's chat, started when it has none, or one that was deleted. */
 	async function chatOf(board, channel, task, post) {
 		const { thread } = task;
 		return thread && await board.hasMessage(thread) ? thread : newChat(board, channel, task, post);
 	}
-	/** Tells people something in the task's chat, and gives the message's id. An
-	* agent answers where it was told, so never in the channel. */
 	async function tell$1(board, channel, task, people, message, post) {
 		return post(message, {
 			root: await chatOf(board, channel, task, post),
 			mentions: people.map(({ pubkey }) => pubkey)
 		});
 	}
-	/** Tells people that the task is theirs. */
 	const tellAssigned = (board, channel, task, people, post) => tell$1(board, channel, task, people, assignedMessage(people.map(({ handle }) => handle), task, channel), post);
-	/** Whom a change to what a task waits for concerns, other than `viewer` who
-	* made it: the one it waits for now, or, once that is over, whoever asked. */
 	function concerned(before, after, viewer) {
 		const who = after ? after.person : before?.by;
 		const known = !!after && after.person === before?.person && after.reason === before?.reason;
@@ -2197,16 +2018,12 @@ react = __toESM(react);
 	}
 
 // src/overview.ts
-/** A channel's tasks in numbers. Archived tasks count nowhere, and canceled
-	* ones neither as open nor as done. */
 	const DUES = [
 		"overdue",
 		"today",
 		"week",
 		"none"
 	];
-	/** Whether an unfinished task with that due day is due then; a week is today
-	* and the seven days after it. */
 	function isDue(day, due, today) {
 		switch (due) {
 			case "overdue": return !!day && day < today;
@@ -2254,11 +2071,9 @@ react = __toESM(react);
 			}
 		};
 	}
-	/** Never 100% while something is left. */
 	const percentOf = ({ done, total }) => total ? Math.floor(done * 100 / total) : 0;
 
 // src/filters.ts
-/** Which tasks show, and where a dropped one goes. */
 	const NO_FILTERS = {
 		assignees: [],
 		kinds: [],
@@ -2269,21 +2084,15 @@ react = __toESM(react);
 	};
 	const isFiltered = (filters) => Object.values(filters).some((chosen) => chosen.length > 0);
 	const toggled = (values, value) => values.includes(value) ? values.filter((other) => other !== value) : [...values, value];
-	/** Whether its number, title or notes have every word. */
 	function isFound(task, search) {
 		const words = search.toLowerCase().split(/\s+/).filter(Boolean);
 		const text = `#${task.number} ${task.title} ${task.notes}`.toLowerCase();
 		return words.every((word) => text.includes(word));
 	}
-	/** Within one filter any choice will do; every filter has to agree. What is
-	* finished is due no more. */
 	function matches(task, filters, search, { finished, today }) {
 		const any = (chosen, has) => !chosen.length || chosen.some(has);
 		return isFound(task, search) && any(filters.assignees, (who) => who ? task.assignees.includes(who) : !task.assignees.length) && any(filters.kinds, (kind) => task.kind === kind) && any(filters.priorities, (priority) => task.priority === priority) && any(filters.labels, (id) => task.labels.includes(id)) && any(filters.modules, (id) => task.module === id) && any(filters.dues, (due) => (!finished || due === "none") && isDue(task.due, due, today));
 	}
-	/** The order for a task dropped at `slot` among the `shown` tasks of a lane,
-	* next to the one it was dropped on whatever filters hide from `all`. Both
-	* without the dropped task. */
 	function orderAt(slot, shown, all) {
 		const next = shown[slot];
 		if (next) return between(all[all.indexOf(next) - 1]?.order, next.order);
@@ -2292,7 +2101,6 @@ react = __toESM(react);
 	}
 
 // src/commands.ts
-/** Fields `edit` can empty, as agents name them. */
 	const EMPTIED = {
 		notes: { notes: "" },
 		due: { due: void 0 },
@@ -2307,8 +2115,6 @@ react = __toESM(react);
 	const NAMED = 40;
 	const SAME = .8;
 	const ALIKE = .5;
-	/** Some models fill in every field they are offered, so a blank one counts as
-	* left out: `clear` is what empties a field. */
 	function text$1(args, name) {
 		const value = args[name];
 		return typeof value === "string" || typeof value === "number" ? String(value).trim() || void 0 : void 0;
@@ -2394,7 +2200,6 @@ react = __toESM(react);
 			by: desk.viewer
 		};
 	}
-	/** The fields given, by their names in the channel. */
 	async function fieldsIn(desk, args, was) {
 		const { labels, lanes, modules } = desk.board.snapshot();
 		const cleared = (texts$1(args, "clear") ?? []).map((name) => oneOf("field to clear", Object.keys(EMPTIED), name.replaceAll("-", "_")));
@@ -2441,7 +2246,6 @@ react = __toESM(react);
 	}
 	const calling = ({ viewer }, names) => (pubkey) => pubkey === viewer ? "you" : names.get(pubkey) ?? pubkey.slice(0, 8);
 	const waitsFor = ({ person, reason }, name) => `waiting for ${person ? `${name(person)}: ` : ""}${reason}`;
-	/** One task on one line. */
 	function lineOf({ board, today }, task, person) {
 		const { lanes, tasks } = board.snapshot();
 		const lane = laneFor(lanes, task);
@@ -2546,7 +2350,6 @@ react = __toESM(react);
 		];
 		return [lineOf(desk, task), ...lines.flatMap(([name, value]) => value ? [`${name}: ${value}`] : [])].join("\n");
 	};
-	/** How much of their words two titles share, from 0 to 1. */
 	function likeness(a, b) {
 		const [mine, theirs] = [a, b].map((title) => new Set(title.toLowerCase().match(/[\p{L}\p{N}]+/gu)));
 		const shared = [...mine].filter((word) => theirs.has(word)).length;
@@ -2563,8 +2366,6 @@ react = __toESM(react);
 		if (twin.like >= SAME) throw new Error(confirmed ? `Not added: ${line} has the same title. Give yours one that tells them apart.` : `Not added, as this task exists already: ${line}. Use it instead.`);
 		if (!confirmed) throw new Error(`Not added, as it may be the same as ${line}. Ask whoever asked you before adding it.`);
 	}
-	/** Tells those a task was newly given to, and whom it waits for or waited;
-	* what came of it, in words. */
 	async function tell(desk, args, task, before) {
 		const { board, channel, post, viewer } = desk;
 		const given = args.without_notifying === true ? [] : task.assignees.filter((pubkey) => pubkey !== viewer && !before.assignees.includes(pubkey));
@@ -2624,8 +2425,6 @@ react = __toESM(react);
 		doneWhen: "done when",
 		waiting: "waiting for"
 	};
-	/** Saves over what the agent last read of the task: what others changed since
-	* stays, and what both changed is refused. */
 	async function save(desk, task, changesTo) {
 		const { board, read } = desk;
 		const base = read.get(task.id) ?? task;
@@ -2678,8 +2477,6 @@ react = __toESM(react);
 	};
 
 // src/tools.ts
-/** What agents work with tasks by, and the tools it makes in Buzz Desktop. */
-	/** Goes with every turn of every agent, so the rest is left to the tools. */
 	const INSTRUCTIONS = "Each channel has a task board, shared by its people and agents. Read and change its tasks with the channel_tasks_* tools.";
 	const text = (description) => ({
 		type: "string",
@@ -2770,7 +2567,6 @@ react = __toESM(react);
 		}, ["task", "evidence"], finish),
 		operation("delete", "Delete a task. Usually owner and admins only. To keep a task but put it away, archive it with channel_tasks_edit.", { task }, ["task"], remove)
 	];
-	/** By agent and conversation, while the app is open. */
 	const reads = /* @__PURE__ */ new Map();
 	const TOOLS = OPERATIONS.map(({ description, name, properties, required, run }) => ({
 		name: `channel_tasks_${name}`,
@@ -2835,10 +2631,6 @@ react = __toESM(react);
 		if (isHTMLElement(target) || isSVGElement(target)) return target.ownerDocument;
 		return document;
 	}
-	/**
-	* A hook that resolves to useEffect on the server and useLayoutEffect on the client
-	* @param callback {function} Callback function that is invoked when the dependencies of the hook change
-	*/
 	const useIsomorphicLayoutEffect = canUseDOM ? react.useLayoutEffect : react.useEffect;
 	function useEvent(handler) {
 		const handlerRef = (0, react.useRef)(handler);
@@ -2929,9 +2721,6 @@ react = __toESM(react);
 		const { TouchEvent } = getWindow(event.target);
 		return TouchEvent && event instanceof TouchEvent;
 	}
-	/**
-	* Returns the normalized x and y coordinates for mouse and touch events.
-	*/
 	function getEventCoordinates(event) {
 		if (isTouchEvent(event)) {
 			if (event.touches && event.touches.length) {
@@ -3153,9 +2942,6 @@ react = __toESM(react);
 		};
 		return transformOrigin.x + "% " + transformOrigin.y + "%";
 	}
-	/**
-	* Sort collisions from greatest to smallest value
-	*/
 	function sortCollisionsDesc(_ref3, _ref4) {
 		let { data: { value: a } } = _ref3;
 		let { data: { value: b } } = _ref4;
@@ -3166,9 +2952,6 @@ react = __toESM(react);
 		const [firstCollision] = collisions;
 		return property ? firstCollision[property] : firstCollision;
 	}
-	/**
-	* Returns the intersecting rectangle area between two rectangles
-	*/
 	function getIntersectionRatio(entry, target) {
 		const top = Math.max(target.top, entry.top);
 		const left = Math.max(target.left, entry.left);
@@ -3185,10 +2968,6 @@ react = __toESM(react);
 		}
 		return 0;
 	}
-	/**
-	* Returns the rectangles that has the greatest intersection area with a given
-	* rectangle in an array of rectangles.
-	*/
 	const rectIntersection = (_ref) => {
 		let { collisionRect, droppableRects, droppableContainers } = _ref;
 		const collisions = [];
@@ -3272,9 +3051,6 @@ react = __toESM(react);
 		};
 	}
 	const defaultOptions = { ignoreTransform: false };
-	/**
-	* Returns the bounding client rect of an element relative to the viewport.
-	*/
 	function getClientRect(element, options) {
 		if (options === void 0) options = defaultOptions;
 		let rect = element.getBoundingClientRect();
@@ -3292,14 +3068,6 @@ react = __toESM(react);
 			right
 		};
 	}
-	/**
-	* Returns the bounding client rect of an element relative to the viewport.
-	*
-	* @remarks
-	* The ClientRect returned by this method does not take into account transforms
-	* applied to the element it measures.
-	*
-	*/
 	function getTransformAgnosticClientRect(element) {
 		return getClientRect(element, { ignoreTransform: true });
 	}
@@ -4229,10 +3997,6 @@ react = __toESM(react);
 	function useInitialRect(node, measure) {
 		return useInitialValue(node, measure);
 	}
-	/**
-	* Returns a new MutationObserver instance.
-	* If `MutationObserver` is undefined in the execution environment, returns `undefined`.
-	*/
 	function useMutationObserver(_ref) {
 		let { callback, disabled } = _ref;
 		const handleMutations = useEvent(callback);
@@ -4246,10 +4010,6 @@ react = __toESM(react);
 		}, [mutationObserver]);
 		return mutationObserver;
 	}
-	/**
-	* Returns a new ResizeObserver instance bound to the `onResize` callback.
-	* If `ResizeObserver` is undefined in the execution environment, returns `undefined`.
-	*/
 	function useResizeObserver(_ref) {
 		let { callback, disabled } = _ref;
 		const handleResize = useEvent(callback);
@@ -5487,14 +5247,16 @@ react = __toESM(react);
 	}
 
 // src/ui/icons.tsx
-/** Tabler's icons (MIT License, Copyright (c) Paweł Kuna), and two of our own:
-	* the half-filled circle of work in progress and the bars of a priority. */
+/*! Tabler's icons (MIT License, Copyright (c) 2020-2026 Paweł Kuna), and three of our
+	* own: the board, as on icon.svg, the half-filled circle of work in progress
+	* and the bars of a priority. */
 	const GRID = "M4 5a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1zM14 5a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1zM4 15a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1zM14 15a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z";
 	const PATHS = {
 		alert: "M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0M12 8v4M12 16h.01",
 		archive: "M3 6a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-10M10 12h4",
 		arrow: "M5 12h14M5 12l6 6M5 12l6 -6",
 		back: "M15 6l-6 6l6 6",
+		board: "M3 5a1 1 0 0 1 1 -1h3a1 1 0 0 1 1 1v14a1 1 0 0 1 -1 1h-3a1 1 0 0 1 -1 -1zM11 5a1 1 0 0 1 1 -1h3a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-3a1 1 0 0 1 -1 -1zM12 17l3 3l6 -6",
 		bug: "M9 9v-1a3 3 0 0 1 6 0v1M8 9h8a6 6 0 0 1 1 3v3a5 5 0 0 1 -10 0v-3a6 6 0 0 1 1 -3M3 13h4M17 13h4M12 20v-6M4 19l3.35 -2M20 19l-3.35 -2M4 7l3.75 2.4M20 7l-3.75 2.4",
 		calendar: "M4 7a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2zM16 3v4M8 3v4M4 11h16",
 		caret: "M6 9l6 6l6 -6",
@@ -5584,7 +5346,6 @@ react = __toESM(react);
 		name: kind,
 		...size ? { size } : {}
 	}));
-	/** As a card's head shows it, on a tile of its colour. */
 	const KindTile = ({ kind }) => /* @__PURE__ */ react$1.createElement("span", {
 		"aria-label": KIND_NAME[kind],
 		className: "cht-tile",
@@ -5645,8 +5406,6 @@ react = __toESM(react);
 	var styles_default = "/* Colours of our own in the app's light and dark; the rest follows its theme. */\n.cht {\n  --cht-blue: light-dark(#2f74e6, #61afef);\n  --cht-green: light-dark(#3f9142, #98c379);\n  --cht-yellow: light-dark(#b88600, #e5c07b);\n  --cht-red: light-dark(#d93a3f, #e06c75);\n  --cht-teal: light-dark(#0b8f94, #4fbdba);\n  --cht-purple: light-dark(#9b3fc0, #c678dd);\n  --cht-orange: light-dark(#d2691e, #e0905a);\n  --cht-pink: light-dark(#d6388f, #f17fb5);\n  --cht-indigo: light-dark(#5a50d8, #8b93f8);\n  --cht-gray: light-dark(#7b7e87, #9198a4);\n  --cht-accent: var(--affordance-accent-prominent, #527ff3);\n  --cht-panel: var(--surface-panel, Canvas);\n  --cht-line: color-mix(in srgb, var(--text-standard) 13%, transparent);\n  --cht-hover: color-mix(in srgb, var(--text-standard) 8%, transparent);\n  --cht-lane: light-dark(\n    #f1f1f1,\n    color-mix(in srgb, black 16%, var(--cht-panel))\n  );\n  --cht-card: light-dark(\n    #fff,\n    color-mix(in srgb, var(--text-standard) 6%, var(--cht-panel))\n  );\n  --cht-fill: var(--interaction-fill, var(--cht-hover));\n  --cht-fill-hover: var(--interaction-hover, var(--cht-line));\n  --cht-radius: var(--radius-control, 0.625rem);\n  --cht-menu: light-dark(\n    #fff,\n    color-mix(in srgb, var(--text-standard) 9%, var(--cht-panel))\n  );\n  color: var(--text-standard);\n  font-size: 0.875rem;\n}\n.cht * {\n  box-sizing: border-box;\n}\n.cht [data-color=\"blue\"] {\n  --tint: var(--cht-blue);\n}\n.cht [data-color=\"green\"] {\n  --tint: var(--cht-green);\n}\n.cht [data-color=\"yellow\"] {\n  --tint: var(--cht-yellow);\n}\n.cht [data-color=\"red\"] {\n  --tint: var(--cht-red);\n}\n.cht [data-color=\"teal\"] {\n  --tint: var(--cht-teal);\n}\n.cht [data-color=\"purple\"] {\n  --tint: var(--cht-purple);\n}\n.cht [data-color=\"orange\"] {\n  --tint: var(--cht-orange);\n}\n.cht [data-color=\"pink\"] {\n  --tint: var(--cht-pink);\n}\n.cht [data-color=\"indigo\"] {\n  --tint: var(--cht-indigo);\n}\n.cht [data-color=\"gray\"] {\n  --tint: var(--cht-gray);\n}\n\n/* Our own buttons; the app's have their own look. */\n.cht button[class^=\"cht-\"],\n.cht-item button,\n.cht-layouts button,\n.cht-tabs button,\n.cht-days button,\n.cht-colors button {\n  border: 0;\n  background: none;\n  color: inherit;\n  font: inherit;\n  text-align: left;\n  cursor: pointer;\n}\n.cht :focus-visible {\n  outline: 2px solid var(--cht-accent);\n  outline-offset: 1px;\n}\n.cht .cht-icon {\n  display: block;\n  flex: none;\n}\n.cht-cut {\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n.cht-space {\n  flex: 1;\n}\n.cht-hint {\n  margin: 0.5rem 0 0;\n  color: var(--text-metadata);\n  font-size: 0.8125rem;\n  line-height: 1.1875rem;\n}\n.cht-none {\n  color: var(--text-metadata);\n}\n\n/* The tab. */\n.cht-root {\n  display: flex;\n  height: 100%;\n  min-width: 0;\n  min-height: 0;\n}\n.cht-center {\n  flex-direction: column;\n  align-items: center;\n  justify-content: center;\n  gap: 0.75rem;\n  padding: 1.5rem;\n  color: var(--text-metadata);\n  text-align: center;\n}\n.cht-center p {\n  margin: 0;\n}\n.cht-pages {\n  display: flex;\n  flex: 1;\n  flex-direction: column;\n  min-width: 0;\n  min-height: 0;\n}\n.cht-work {\n  display: flex;\n  flex: 1;\n  min-width: 0;\n  min-height: 0;\n}\n.cht-head,\n.cht-row {\n  display: flex;\n  flex: none;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 0.375rem;\n  padding: 0.5rem 0.75rem;\n}\n.cht-head {\n  flex-wrap: nowrap;\n  align-items: start;\n  container: cht-head / inline-size;\n}\n/* The filters, out in a narrow tab, take room from the tools beside them. */\n@container cht-head (max-width: 30rem) {\n  .cht [aria-expanded=\"true\"] ~ .cht-tools {\n    gap: 0.1875rem;\n  }\n  .cht [aria-expanded=\"true\"] ~ .cht-tools button {\n    width: 1.75rem;\n  }\n  .cht [aria-expanded=\"true\"] ~ .cht-tools button.cht-new {\n    justify-content: center;\n    margin-left: 0;\n    padding: 0;\n  }\n  .cht [aria-expanded=\"true\"] ~ .cht-tools .cht-new > span {\n    display: none;\n  }\n}\n/* So they do beside the swimlanes' buttons in a narrow Kanban. */\n@container cht-head (max-width: 43rem) {\n  .cht .cht-layouts + .cht-layouts ~ [aria-expanded=\"true\"] ~ .cht-tools {\n    button.cht-new {\n      justify-content: center;\n      width: 2rem;\n      padding: 0;\n    }\n    .cht-new > span {\n      display: none;\n    }\n  }\n}\n/* More of them than fit beside the tools go to a row of their own. */\n.cht-filters {\n  display: flex;\n  flex: 1;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 0.375rem;\n  min-width: 0;\n  margin: 0;\n  /* As tall as the tools with one row of them. */\n  padding: 0.125rem 0;\n  border: 0;\n  container: cht-filters / inline-size;\n}\n.cht-filters[data-closed] {\n  display: none;\n}\n.cht-filters[data-slides] {\n  clip-path: inset(-0.25rem);\n  transition:\n    display 180ms allow-discrete,\n    clip-path 180ms ease-out,\n    opacity 180ms ease-out,\n    translate 180ms ease-out;\n}\n.cht-filters[data-slides][data-closed] {\n  clip-path: inset(-0.25rem 100% -0.25rem 0);\n  opacity: 0;\n  translate: -1rem 0;\n}\n@starting-style {\n  .cht-filters[data-slides]:not([data-closed]) {\n    clip-path: inset(-0.25rem 100% -0.25rem 0);\n    opacity: 0;\n    translate: -1rem 0;\n  }\n}\n@media (prefers-reduced-motion: reduce) {\n  .cht-filters[data-slides] {\n    transition: none;\n  }\n}\n.cht button.cht-filters-button {\n  position: relative;\n}\n.cht-filters-button[data-on]::after {\n  position: absolute;\n  top: 0.25rem;\n  right: 0.25rem;\n  width: 0.4375rem;\n  height: 0.4375rem;\n  border-radius: 50%;\n  background: var(--cht-accent);\n  content: \"\";\n}\n.cht-filter-icon {\n  display: none;\n}\n/* Names where all six fit on the row, else icons (`data-bare`, below). */\n@container cht-filters (max-width: 33rem) {\n  .cht .cht-filter button.cht-pill {\n    padding: 0 0.4375rem;\n  }\n  /* With one chosen, its own button clears all. */\n  .cht-filter .cht-filter-icon ~ .cht-icon,\n  .cht-filters:not(:has([data-on] ~ [data-on])) .cht-clear-all {\n    display: none;\n  }\n}\n.cht-tools {\n  display: flex;\n  flex: none;\n  align-items: center;\n  gap: 0.375rem;\n  margin-left: auto;\n}\n.cht-row {\n  padding-block: 0 0.5rem;\n}\n.cht-banner {\n  flex: none;\n  margin: 0 0.75rem 0.5rem;\n  color: var(--text-metadata);\n  font-size: 0.8125rem;\n}\n.cht button.cht-tool,\n.cht button.cht-small-tool {\n  display: grid;\n  flex: none;\n  place-items: center;\n  width: 2rem;\n  height: 2rem;\n  padding: 0;\n  border-radius: 0.5rem;\n}\n.cht button.cht-small-tool {\n  width: 1.5rem;\n  height: 1.5rem;\n  border-radius: 0.375rem;\n  color: var(--text-metadata);\n}\n.cht button.cht-tool:hover,\n.cht button.cht-tool[aria-pressed=\"true\"],\n.cht button.cht-tool[aria-expanded=\"true\"],\n.cht button.cht-small-tool:hover,\n.cht button.cht-small-tool[aria-expanded=\"true\"] {\n  background: var(--cht-hover);\n  color: var(--text-standard);\n}\n.cht button.cht-new {\n  display: inline-flex;\n  flex: none;\n  align-items: center;\n  gap: 0.25rem;\n  height: 2rem;\n  margin-left: 0.25rem;\n  padding: 0 0.75rem 0 0.625rem;\n  border-radius: 0.625rem;\n  background: var(--cht-accent);\n  color: #fff;\n  font-weight: 500;\n  white-space: nowrap;\n}\n.cht button.cht-new:hover {\n  background: color-mix(in srgb, black 10%, var(--cht-accent));\n}\n.cht-layouts {\n  display: inline-flex;\n  gap: 0.125rem;\n  height: 2rem;\n  margin-right: 0.25rem;\n  padding: 0.125rem;\n  border-radius: 0.5rem;\n  background: var(--surface-inset);\n}\n.cht .cht-layouts button {\n  display: grid;\n  place-items: center;\n  width: 1.75rem;\n  padding: 0;\n  border-radius: 0.375rem;\n  color: var(--text-subtle);\n}\n.cht .cht-layouts button[aria-pressed=\"true\"] {\n  background: color-mix(in srgb, var(--text-standard) 14%, transparent);\n  color: var(--text-standard);\n}\n.cht button.cht-plain {\n  padding: 0.25rem 0.375rem;\n  color: var(--text-metadata);\n  font-size: 0.8125rem;\n}\n.cht button.cht-plain:hover {\n  color: var(--text-standard);\n}\n.cht button.cht-pill,\n.cht-filter[data-on] {\n  display: inline-flex;\n  align-items: center;\n  gap: 0.375rem;\n  min-width: 0;\n  max-width: 100%;\n  height: 1.75rem;\n  padding: 0 0.625rem;\n  border-radius: 0.5rem;\n  background: var(--surface-inset);\n  font-size: 0.8125rem;\n  font-weight: 500;\n  white-space: nowrap;\n}\n.cht button.cht-pill:hover {\n  background: color-mix(in srgb, var(--text-standard) 6%, var(--surface-inset));\n}\n.cht-filter {\n  display: inline-flex;\n  min-width: 0;\n  max-width: 100%;\n}\n.cht-filter[data-on] {\n  gap: 0;\n  padding: 0;\n}\n.cht button.cht-clear {\n  padding: 0 0.5rem 0 0;\n  color: var(--text-metadata);\n}\n\n.cht-input {\n  margin-top: 0.375rem;\n}\n\n/* Marks. */\n.cht-mark {\n  display: inline-flex;\n  flex: none;\n  color: var(--text-subtle);\n}\n.cht-mark[data-lane-type=\"doing\"],\n.cht-mark[data-priority=\"high\"] {\n  color: var(--cht-orange);\n}\n.cht-mark[data-lane-type=\"done\"],\n:is(.cht-mark, .cht-tile)[data-kind=\"improvement\"] {\n  color: var(--cht-green);\n}\n:is(.cht-mark, .cht-tile)[data-kind=\"task\"],\n.cht-mark[data-priority=\"low\"] {\n  color: var(--cht-blue);\n}\n:is(.cht-mark, .cht-tile)[data-kind=\"bug\"],\n.cht-mark[data-priority=\"urgent\"] {\n  color: var(--cht-red);\n}\n:is(.cht-mark, .cht-tile)[data-kind=\"feature\"] {\n  color: var(--cht-indigo);\n}\n.cht-mark[data-priority=\"medium\"] {\n  color: var(--cht-yellow);\n}\n.cht-tile {\n  display: grid;\n  flex: none;\n  place-items: center;\n  width: 1.25rem;\n  height: 1.25rem;\n  border-radius: 0.3125rem;\n  background: color-mix(in srgb, currentcolor 16%, transparent);\n}\n.cht-dot {\n  flex: none;\n  width: 0.5rem;\n  height: 0.5rem;\n  border-radius: 50%;\n  background: var(--tint);\n}\n.cht-count {\n  flex: none;\n  padding: 0 0.4375rem;\n  border-radius: 0.625rem;\n  background: var(--cht-line);\n  color: var(--text-subtle);\n  font-size: 0.75rem;\n  font-weight: 500;\n  line-height: 1.25rem;\n}\n.cht-chips {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 0.3125rem;\n  min-width: 0;\n}\n.cht-chip {\n  display: inline-flex;\n  align-items: center;\n  gap: 0.3125rem;\n  max-width: 100%;\n  height: 1.375rem;\n  padding: 0 0.4375rem;\n  border: 1px solid var(--cht-line);\n  border-radius: 0.375rem;\n  color: var(--text-subtle);\n  font-size: 0.75rem;\n  font-weight: 500;\n  white-space: nowrap;\n}\n.cht-chip[data-late] {\n  color: var(--cht-red);\n}\n.cht-face {\n  display: inline-grid;\n  flex: none;\n  place-items: center;\n  width: 1.25rem;\n  height: 1.25rem;\n  overflow: hidden;\n  border-radius: 50%;\n  background: var(--tint, var(--cht-gray));\n  color: light-dark(#fff, #1c1e24);\n  font-size: 0.6875rem;\n  font-weight: 600;\n}\n.cht-face[data-agent] {\n  border-radius: 0.375rem;\n}\n.cht-face img {\n  width: 100%;\n  height: 100%;\n  object-fit: cover;\n}\n.cht-faces {\n  display: inline-flex;\n  flex: none;\n}\n.cht-faces > * + * {\n  margin-left: -0.375rem;\n}\n.cht-who {\n  display: inline-flex;\n  align-items: center;\n  gap: 0.375rem;\n  min-width: 0;\n}\n.cht-id {\n  display: flex;\n  align-items: center;\n  gap: 0.4375rem;\n  min-width: 0;\n  color: var(--text-metadata);\n  font-size: 0.75rem;\n  font-weight: 500;\n  line-height: 1.25rem;\n}\n.cht-id .cht-id {\n  flex: none;\n}\n/* Digits sit this much above the middle of their line. */\n.cht-id .cht-mark {\n  translate: 0 -0.03em;\n}\n.cht-top {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 0.5rem;\n  min-height: 1.25rem;\n}\n.cht-title {\n  font-weight: 500;\n  line-height: 1.25rem;\n  overflow-wrap: anywhere;\n}\n\n.cht-title[data-done] {\n  color: var(--text-metadata);\n}\n.cht-card .cht-title {\n  display: -webkit-box;\n  overflow: hidden;\n  -webkit-box-orient: vertical;\n  -webkit-line-clamp: 3;\n}\n/* What a task waits for: on a card, in a row, over a task's fields. Red only\n * for whom it waits for. */\n.cht-waits {\n  display: flex;\n  flex-direction: column;\n  gap: 0.125rem;\n  color: var(--text-subtle);\n  font-size: 0.8125rem;\n  line-height: 1.125rem;\n}\n.cht-waits strong {\n  font-weight: 500;\n}\n.cht-waits > span {\n  display: -webkit-box;\n  overflow: hidden;\n  -webkit-box-orient: vertical;\n  -webkit-line-clamp: 2;\n  overflow-wrap: anywhere;\n}\n.cht-waits-line {\n  display: flex;\n  flex: 0 1 auto;\n  align-items: center;\n  gap: 0.375rem;\n  min-width: 1rem;\n  max-width: 55%;\n  color: var(--text-subtle);\n  font-size: 0.8125rem;\n}\n.cht [data-waiting] :is(strong, h3, .cht-waits-line) {\n  color: var(--cht-red);\n}\n/* The Overview: cards of numbers, lists and bars. */\n.cht-overview {\n  display: flex;\n  flex: 1;\n  flex-direction: column;\n  align-items: center;\n  gap: 1rem;\n  min-width: 0;\n  min-height: 0;\n  padding: 0.25rem 0.75rem 1.25rem;\n  overflow-y: auto;\n}\n.cht-overview > * {\n  flex: none;\n  width: 100%;\n  max-width: 68.75rem;\n}\n.cht-group,\n.cht button.cht-number {\n  border-radius: 0.75rem;\n  background: var(--cht-card);\n  box-shadow: 0 1px 2px light-dark(rgb(0 0 0 / 8%), transparent);\n}\n.cht-group {\n  display: flex;\n  flex-direction: column;\n  gap: 0.75rem;\n  min-width: 0;\n  padding: 1rem;\n}\n.cht-group h2 {\n  display: flex;\n  align-items: center;\n  gap: 0.5rem;\n  margin: 0;\n  font-size: 0.9375rem;\n  font-weight: 600;\n}\n.cht-group > p {\n  margin: 0;\n}\n.cht-numbers {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));\n  gap: 0.75rem;\n}\n.cht button.cht-number {\n  display: flex;\n  flex-direction: column;\n  gap: 0.375rem;\n  padding: 0.875rem;\n}\n.cht button.cht-number:hover {\n  background: color-mix(in srgb, var(--text-standard) 4%, var(--cht-card));\n}\n.cht-number > span {\n  display: flex;\n  align-items: center;\n  gap: 0.5rem;\n  color: var(--text-subtle);\n  font-size: 0.8125rem;\n  font-weight: 500;\n}\n.cht-number > [data-tone=\"doing\"] {\n  color: var(--cht-orange);\n}\n.cht-number > [data-tone=\"overdue\"] {\n  color: var(--cht-red);\n}\n.cht-number > [data-tone=\"done\"] {\n  color: var(--cht-green);\n}\n.cht-number > strong {\n  font-size: 1.625rem;\n  font-weight: 600;\n  line-height: 2rem;\n}\n.cht-progress {\n  display: flex;\n  gap: 2px;\n  height: 0.625rem;\n  overflow: hidden;\n  border-radius: 0.3125rem;\n  background: var(--cht-line);\n}\n.cht-progress > span,\n.cht-legend > span::before {\n  background: color-mix(in srgb, var(--cht-gray) 50%, transparent);\n}\n.cht-progress > [data-lane-type=\"todo\"],\n.cht-legend > [data-lane-type=\"todo\"]::before {\n  background: var(--cht-gray);\n}\n.cht-progress > [data-lane-type=\"doing\"],\n.cht-legend > [data-lane-type=\"doing\"]::before {\n  background: var(--cht-orange);\n}\n.cht-progress > [data-lane-type=\"done\"],\n.cht-legend > [data-lane-type=\"done\"]::before {\n  background: var(--cht-green);\n}\n.cht-legend {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 0.25rem 1rem;\n  color: var(--text-subtle);\n  font-size: 0.8125rem;\n}\n.cht-legend > span {\n  display: inline-flex;\n  align-items: center;\n  gap: 0.375rem;\n}\n.cht-legend > span::before {\n  width: 0.5rem;\n  height: 0.5rem;\n  border-radius: 50%;\n  content: \"\";\n}\n.cht-legend > strong {\n  margin-left: auto;\n  color: var(--text-standard);\n  font-weight: 500;\n}\n.cht-pair {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));\n  align-items: start;\n  gap: 1rem;\n}\n/* What is pressed in a card reaches past its text, which stays in line. */\n.cht-rows,\n.cht-loads {\n  margin: 0 -0.375rem;\n}\n.cht-rows {\n  display: flex;\n  flex-direction: column;\n}\n.cht-row-id {\n  flex: none;\n  min-width: 1.75rem;\n  color: var(--text-metadata);\n  font-size: 0.8125rem;\n  font-weight: 500;\n}\n.cht button.cht-part,\n.cht button.cht-load {\n  min-width: 0;\n  padding: 0.375rem;\n  border-radius: 0.375rem;\n  font-weight: 500;\n}\n.cht button.cht-part:hover,\n.cht button.cht-load:hover {\n  background: var(--cht-hover);\n}\n.cht button.cht-part {\n  display: flex;\n  flex-direction: column;\n  gap: 0.25rem;\n}\n.cht-part > span {\n  display: flex;\n  align-items: center;\n  gap: 0.5rem;\n}\n.cht-overview small {\n  margin-left: auto;\n  color: var(--text-metadata);\n  font-size: 0.75rem;\n  font-weight: 400;\n  white-space: nowrap;\n}\n.cht-part > i {\n  height: 0.375rem;\n  overflow: hidden;\n  border-radius: 0.1875rem;\n  background: color-mix(in srgb, var(--text-metadata) 22%, transparent);\n}\n.cht-part b {\n  display: block;\n  height: 100%;\n  border-radius: inherit;\n  background: var(--cht-accent);\n}\n/* Two columns at most, in line with the pairs of cards. */\n.cht-loads {\n  display: grid;\n  grid-template-columns: repeat(\n      auto-fit,\n      minmax(min(100%, max(21rem, 40%)), 1fr)\n    );\n  gap: 0 2.25rem;\n}\n.cht button.cht-load {\n  display: flex;\n  align-items: center;\n  gap: 0.5rem;\n  min-height: 2.25rem;\n}\n.cht-load small {\n  display: inline-flex;\n  gap: 0.625rem;\n}\n.cht-load em {\n  color: var(--cht-red);\n  font-style: normal;\n}\n.cht-load strong {\n  flex: none;\n  min-width: 3.25rem;\n  font-size: 0.8125rem;\n  font-weight: 500;\n  text-align: right;\n}\n.cht-nobody {\n  display: grid;\n  flex: none;\n  place-items: center;\n  width: 1.25rem;\n  height: 1.25rem;\n  border: 1px dashed var(--cht-line);\n  border-radius: 50%;\n  color: var(--text-metadata);\n}\n\n/* Lanes and cards. */\n.cht-board {\n  display: flex;\n  flex: 1;\n  gap: 0.75rem;\n  min-height: 0;\n  padding: 0.25rem 0.75rem 0.75rem;\n  overflow: auto hidden;\n}\n.cht-board[data-density=\"compact\"],\n.cht-lifted[data-density=\"compact\"] {\n  --card-gap: 0.25rem;\n  --card-padding: 0.4375rem 0.625rem;\n}\n.cht-lane {\n  display: flex;\n  flex: 1 0 15rem;\n  flex-direction: column;\n  max-width: 18.75rem;\n  border-radius: 0.75rem;\n  background: var(--cht-lane);\n}\n.cht-lane-head {\n  display: flex;\n  flex: none;\n  align-items: center;\n  gap: 0.5rem;\n  min-height: 2.5rem;\n}\n.cht-lane .cht-lane-head {\n  min-height: 2.75rem;\n  padding: 0.25rem 0.5rem 0 0.875rem;\n}\n.cht-lane-head h3 {\n  margin: 0;\n  font-size: 0.875rem;\n  font-weight: 600;\n}\n.cht-lane-head .cht-small-tool + span {\n  margin-left: -0.375rem;\n}\n.cht-cards {\n  display: flex;\n  flex: 1;\n  flex-direction: column;\n  gap: var(--card-gap, 0.5rem);\n  min-height: 0;\n  padding: 0.25rem 0.5rem 0.5rem;\n  overflow-y: auto;\n  scrollbar-width: thin;\n}\n.cht-card {\n  display: flex;\n  flex: none;\n  flex-direction: column;\n  gap: 0.375rem;\n  padding: var(--card-padding, 0.6875rem 0.75rem);\n  border-radius: 0.625rem;\n  background: var(--cht-card);\n  box-shadow: 0 1px 2px light-dark(rgb(0 0 0 / 8%), transparent);\n  cursor: pointer;\n  user-select: none;\n}\n.cht-card:hover {\n  background: color-mix(in srgb, var(--text-standard) 4%, var(--cht-card));\n}\n.cht-card[data-waiting],\n.cht-waiting-note[data-waiting] {\n  outline: 1px solid color-mix(in srgb, var(--cht-red) 55%, transparent);\n  outline-offset: -1px;\n  background: color-mix(in srgb, var(--cht-red) 12%, var(--cht-card));\n}\n.cht-card[data-waiting]:hover {\n  background: color-mix(in srgb, var(--cht-red) 18%, var(--cht-card));\n}\n.cht-card[data-selected] {\n  box-shadow: 0 0 0 2px var(--cht-accent);\n}\n.cht-card[data-dragged] {\n  opacity: 0.4;\n}\n.cht-card[data-hidden] {\n  display: none;\n}\n.cht-lifted {\n  box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 30%);\n  cursor: grabbing;\n  rotate: 1.5deg;\n}\n.cht-gap {\n  flex: none;\n  border: 1.5px dashed color-mix(in srgb, var(--cht-accent) 70%, transparent);\n  border-radius: 0.625rem;\n  background: color-mix(in srgb, var(--cht-accent) 8%, transparent);\n}\n.cht-older {\n  margin: 0;\n  padding: 0.25rem 0.375rem;\n  color: var(--text-metadata);\n  font-size: 0.75rem;\n}\n\n/* Swimlanes: the lanes' heads stay above, the rows scroll as one. */\n.cht-board[data-swimlanes] {\n  padding-top: 0;\n  overflow: auto;\n}\n.cht-swimlanes {\n  display: flex;\n  flex: 1;\n  flex-direction: column;\n  gap: 0.75rem;\n  width: max-content;\n  height: max-content;\n  padding-bottom: 0.75rem;\n}\n.cht-swimlane-heads {\n  position: sticky;\n  z-index: 1;\n  top: 0;\n  display: flex;\n  flex-direction: column;\n  gap: 0.5rem;\n  padding-block: 0.25rem;\n  background: var(--cht-panel);\n}\n.cht-cells {\n  display: flex;\n  gap: 0.75rem;\n  padding-inline: 0.625rem;\n}\n.cht-cells > .cht-lane,\n.cht-cell {\n  flex: 0 0 16.25rem;\n  min-width: 0;\n}\n.cht-cell {\n  display: flex;\n  flex-direction: column;\n  gap: var(--card-gap, 0.5rem);\n}\n.cht-swimlane {\n  padding-bottom: 0.625rem;\n  border-radius: 0.75rem;\n  background: var(--cht-lane);\n}\n.cht-swimlane:has(> [aria-expanded=\"false\"]) {\n  padding-bottom: 0;\n}\n.cht button.cht-swimlane-name {\n  position: sticky;\n  left: 0;\n  display: flex;\n  align-items: center;\n  gap: 0.5rem;\n  max-width: 100%;\n  padding: 0.5625rem 0.75rem;\n  font-weight: 600;\n}\n.cht button.cht-add {\n  display: flex;\n  flex: none;\n  align-items: center;\n  gap: 0.5rem;\n  padding: 0.3125rem 0.375rem;\n  border-radius: 0.5rem;\n  color: var(--text-metadata);\n  font-weight: 500;\n  white-space: nowrap;\n}\n.cht button.cht-add:hover {\n  color: var(--text-standard);\n}\n.cht button.cht-add-lane {\n  margin-top: 0.375rem;\n  background: var(--surface-inset);\n}\n.cht-empty {\n  display: grid;\n  flex: none;\n  place-items: center;\n  min-height: 4rem;\n  margin: 0;\n  border: 1px dashed var(--cht-line);\n  border-radius: 0.625rem;\n  color: var(--text-metadata);\n}\n.cht-list {\n  flex: 1;\n  min-height: 0;\n  padding: 0 0.75rem 1rem;\n  overflow-y: auto;\n}\n.cht-list section {\n  margin-bottom: 0.75rem;\n}\n.cht-list .cht-lane-head {\n  border-bottom: 1px solid var(--cht-line);\n}\n:is(.cht-list, .cht-overview) .cht-task-row {\n  display: flex;\n  align-items: center;\n  gap: 0.5rem;\n  min-height: 2.4375rem;\n  padding: 0 0.375rem;\n  border-bottom: 1px solid color-mix(in srgb, var(--cht-line) 55%, transparent);\n  cursor: pointer;\n}\n.cht-overview .cht-task-row {\n  min-height: 2.25rem;\n  border: 0;\n  border-radius: 0.375rem;\n}\n.cht-list[data-density=\"compact\"] .cht-task-row {\n  min-height: 1.9375rem;\n}\n.cht-task-row:hover,\n.cht-task-row[data-selected] {\n  background: var(--cht-hover);\n}\n.cht-task-row[data-waiting] {\n  /* Square, so the bar is straight. */\n  border-radius: 0;\n  background: color-mix(in srgb, var(--cht-red) 12%, transparent);\n  box-shadow: inset 3px 0 0 var(--cht-red);\n}\n.cht-task-row[data-waiting]:hover,\n.cht-task-row[data-waiting][data-selected] {\n  background: color-mix(in srgb, var(--cht-red) 20%, transparent);\n}\n.cht-task-row .cht-title {\n  flex: 1;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n.cht-task-row .cht-chips {\n  flex-wrap: nowrap;\n}\n.cht-list {\n  container: cht-list / inline-size;\n}\n.cht-all-waiting {\n  container: cht-waiting / inline-size;\n}\n/* Below the title where there is no room beside it. */\n@container cht-waiting (max-width: 34rem) {\n  .cht-task-row {\n    flex-wrap: wrap;\n    row-gap: 0;\n    padding-block: 0.375rem;\n  }\n  .cht-waits-line {\n    order: 1;\n    flex-basis: 100%;\n    max-width: none;\n  }\n}\n/* With little room, only what needs someone. */\n@container cht-list (max-width: 34rem) {\n  .cht-list .cht-waits-line > .cht-cut {\n    position: absolute;\n    width: 1px;\n    clip-path: inset(50%);\n  }\n  .cht-list .cht-waits-line {\n    position: relative;\n  }\n  .cht-task-row\n    :is(\n      .cht-chip:not([data-blocked], [data-late]),\n      .cht-chips:not(:has([data-blocked], [data-late]))\n    ) {\n    display: none;\n  }\n  .cht-task-row .cht-chip[data-blocked] {\n    position: relative;\n    padding: 0;\n    border: 0;\n  }\n  .cht-task-row .cht-chip[data-blocked] > span {\n    position: absolute;\n    width: 1px;\n    overflow: hidden;\n    clip-path: inset(50%);\n  }\n}\n\n/* A task. */\n.cht .cht-panel:focus-visible {\n  outline: none;\n}\n/* A card as tall as the lanes. */\n.cht-panel {\n  display: flex;\n  position: relative;\n  flex: 1;\n  flex-direction: column;\n  min-width: 0;\n  margin: 0.25rem 0.75rem calc(0.75rem + var(--cht-scrollbar, 0px));\n  border: 1px solid var(--cht-line);\n  border-radius: 0.75rem;\n}\n.cht-panel[data-beside] {\n  /* Set by the app as its edge is dragged. */\n  flex: 0 0 var(--secondary-panel-width, 22.5rem);\n}\n/* Lanes scroll away before the task's edge, not under it. */\n.cht-work[data-beside] > :is(.cht-board, .cht-list, .cht-overview) {\n  padding-right: 0;\n}\n.cht-panel-head {\n  display: flex;\n  flex: none;\n  align-items: center;\n  gap: 0.25rem;\n  min-height: 3rem;\n  padding: 0 0.75rem 0 1.125rem;\n  container: cht-panel-head / inline-size;\n}\n/* Names say more than icons where both don't fit. */\n@container cht-panel-head (max-width: 20.25rem) {\n  .cht-tabs .cht-icon {\n    display: none;\n  }\n}\n.cht-tabs {\n  display: inline-flex;\n  gap: 0.25rem;\n}\n.cht .cht-tabs button {\n  display: inline-flex;\n  align-items: center;\n  gap: 0.375rem;\n  padding: 0.3125rem 0.625rem;\n  border-radius: 0.5rem;\n  color: var(--text-metadata);\n  font-size: 0.8125rem;\n  font-weight: 500;\n}\n/* Its icon, without a fill around it, in line with the task below. */\n.cht .cht-tabs button.cht-back {\n  margin-left: -0.625rem;\n}\n.cht .cht-tabs button:hover {\n  color: var(--text-standard);\n}\n.cht .cht-tabs button[aria-pressed=\"true\"] {\n  background: var(--cht-fill);\n  color: var(--text-standard);\n}\n.cht-panel-body {\n  flex: 1;\n  min-height: 0;\n  overflow-y: auto;\n  border-radius: 0 0 0.6875rem 0.6875rem;\n}\n/* The chat scrolls itself, above its reply box. */\n.cht-panel-body:has(> :is(.cht-chat, .cht-no-chat)) {\n  display: flex;\n  overflow: hidden;\n}\n.cht-chat {\n  display: flex;\n  flex: 1;\n  flex-direction: column;\n  min-width: 0;\n  min-height: 0;\n}\n.cht-no-chat {\n  display: flex;\n  flex: 1;\n  flex-direction: column;\n  justify-content: center;\n  min-width: 0;\n  padding: 1.125rem;\n}\n.cht-details {\n  display: flex;\n  flex-direction: column;\n  padding: 0.25rem 1.125rem 1.125rem;\n}\n.cht-field {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 0.5rem;\n  min-height: 2.625rem;\n  padding: 0.25rem 0;\n  border-bottom: 1px solid var(--cht-line);\n}\n.cht-field-name {\n  display: inline-flex;\n  flex: none;\n  align-items: center;\n  gap: 0.625rem;\n  color: var(--text-subtle);\n}\n.cht-value {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: flex-end;\n  gap: 0.25rem;\n  min-width: 0;\n}\n.cht-value.cht-one-line {\n  flex-wrap: nowrap;\n}\n.cht button.cht-control {\n  display: inline-flex;\n  align-items: center;\n  gap: 0.375rem;\n  min-width: 0;\n  max-width: 100%;\n  min-height: 2rem;\n  padding: 0.25rem 1rem;\n  border-radius: var(--cht-radius);\n  background: var(--cht-fill);\n  font-weight: 500;\n  white-space: nowrap;\n}\n.cht button.cht-control:hover,\n.cht button.cht-control[aria-expanded=\"true\"] {\n  background: var(--cht-fill-hover);\n}\n.cht button.cht-plus {\n  display: grid;\n  flex: none;\n  place-items: center;\n  width: 1.25rem;\n  height: 1.25rem;\n  padding: 0;\n  border-radius: 0.375rem;\n  background: var(--surface-inset);\n}\n.cht button.cht-plus:hover,\n.cht button.cht-plus[aria-expanded=\"true\"] {\n  background: var(--cht-fill);\n}\n.cht-field .cht-face {\n  width: 1rem;\n  height: 1rem;\n  font-size: 0.5625rem;\n}\n.cht-section {\n  padding-top: 0.875rem;\n}\n.cht-section > header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  min-height: 1.75rem;\n}\n.cht-section h3 {\n  margin: 0;\n  font-size: 0.875rem;\n  font-weight: 600;\n}\n.cht-waiting-note {\n  margin-bottom: 0.5rem;\n  padding: 0.625rem 0.75rem 0.75rem;\n  border-radius: 0.625rem;\n  background: var(--surface-inset);\n  line-height: 1.25rem;\n}\n.cht-waiting-note h3 {\n  margin: 0;\n  font-size: 0.875rem;\n  font-weight: 500;\n}\n.cht-waiting-note[data-waiting] h3 {\n  color: var(--cht-red);\n}\n.cht-waiting-note p {\n  margin: 0.125rem 0 0;\n  overflow-wrap: anywhere;\n}\n.cht-waiting-note form {\n  margin-top: 0.625rem;\n}\n.cht-text,\n.cht-notes {\n  display: block;\n  width: calc(100% + 0.75rem);\n  min-width: 0;\n  margin: 0 -0.375rem;\n  padding: 0.25rem 0.375rem;\n  overflow: hidden;\n  border: 0;\n  border-radius: 0.375rem;\n  background: none;\n  color: inherit;\n  font: inherit;\n  line-height: 1.375rem;\n  overflow-wrap: anywhere;\n  resize: none;\n}\n.cht-text:is(textarea):hover,\n.cht-text:is(textarea):focus,\n.cht-notes[role=\"button\"]:hover {\n  background: var(--cht-hover);\n}\n.cht-notes[role=\"button\"] {\n  cursor: text;\n}\n.cht-text::placeholder {\n  color: var(--text-metadata);\n}\n.cht-text-title {\n  margin-block: 0.25rem 0.5rem;\n  font-size: 1.125rem;\n  font-weight: 600;\n  line-height: 1.5rem;\n}\n.cht-text-notes,\n.cht-notes {\n  min-height: 4rem;\n}\n.cht-link-row {\n  display: flex;\n  align-items: center;\n  gap: 0.25rem;\n  padding: 0.25rem 0;\n}\n.cht-link-row > div {\n  flex: 1;\n  min-width: 0;\n  overflow-wrap: anywhere;\n}\n.cht-link-kind {\n  display: block;\n  color: var(--text-metadata);\n  font-size: 0.75rem;\n}\n.cht button.cht-link-task {\n  max-width: 100%;\n  padding: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n.cht button.cht-link-task:hover {\n  text-decoration: underline;\n}\n.cht-created {\n  margin: 0.75rem 0 0;\n  color: var(--text-metadata);\n  font-size: 0.75rem;\n}\n.cht-history {\n  display: flex;\n  flex-direction: column;\n  gap: 0.875rem;\n  margin: 0;\n  padding: 0.5rem 1.125rem 1.125rem;\n  list-style: none;\n}\n.cht-history li {\n  display: flex;\n  gap: 0.625rem;\n}\n.cht-history li > div {\n  min-width: 0;\n}\n.cht-history b {\n  font-weight: 600;\n}\n.cht-history time {\n  margin-left: 0.25rem;\n  color: var(--text-metadata);\n  font-size: 0.75rem;\n}\n.cht-change {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 0 0.25rem;\n  min-height: 1.5rem;\n  color: var(--text-subtle);\n  overflow-wrap: anywhere;\n}\n.cht-change p {\n  flex: 1;\n  margin: 0;\n}\n.cht-change del,\n.cht-change ins {\n  display: -webkit-box;\n  width: 100%;\n  overflow: hidden;\n  -webkit-box-orient: vertical;\n  -webkit-line-clamp: 4;\n  color: var(--text-metadata);\n  white-space: pre-line;\n}\n.cht-change ins {\n  color: inherit;\n  text-decoration: none;\n}\n@media (hover: hover) {\n  .cht-change button {\n    opacity: 0;\n  }\n  .cht-change:hover button,\n  .cht-change button:focus-visible {\n    opacity: 1;\n  }\n}\n\n/* Menus, in the browser's top layer. */\n.cht-menu {\n  --cht-fill: var(--affordance-floating-control, var(--cht-line));\n  --cht-fill-hover: var(--affordance-floating-control-hover, var(--cht-hover));\n  position: fixed;\n  inset: auto;\n  width: max-content;\n  min-width: 11.5rem;\n  max-width: min(20rem, calc(100vw - 1rem));\n  max-height: min(28rem, calc(100vh - 1rem));\n  margin: 0;\n  padding: 0.25rem;\n  overflow-y: auto;\n  border: 1px solid transparent;\n  border-radius: var(--radius-container, 0.75rem);\n  outline: none;\n  background: var(--surface-elevated-glass, var(--cht-menu));\n  backdrop-filter: blur(8px);\n  box-shadow: var(--shadow-popover, 0 0.75rem 2rem rgb(0 0 0 / 25%));\n  color: var(--text-standard);\n  font-size: 0.875rem;\n  font-weight: 400;\n  scrollbar-width: thin;\n}\n.cht-item {\n  display: flex;\n  align-items: center;\n  border-radius: calc(var(--radius-container, 0.75rem) - 0.3125rem);\n}\n.cht-item:hover,\n.cht-item:focus-within {\n  background: var(--cht-hover);\n}\n.cht-item > button[role] {\n  display: flex;\n  flex: 1;\n  align-items: center;\n  gap: 0.5rem;\n  min-width: 0;\n  min-height: 2rem;\n  padding: 0 0.75rem;\n  outline: none;\n  white-space: nowrap;\n}\n.cht-item[data-tone=\"danger\"] {\n  color: var(--cht-red);\n}\n.cht-more {\n  margin-left: auto;\n  padding-left: 0.75rem;\n  color: var(--text-metadata);\n}\n.cht button.cht-edit {\n  flex: none;\n  padding: 0.375rem 0.5rem;\n  color: var(--text-metadata);\n}\n.cht button.cht-edit:hover {\n  color: var(--text-standard);\n}\n.cht-rule {\n  height: 1px;\n  margin: 0.25rem -0.25rem;\n  border: 0;\n  background: var(--cht-line);\n}\n.cht-caption {\n  padding: 0.375rem 0.75rem 0.125rem;\n  color: var(--text-metadata);\n  font-size: 0.75rem;\n}\n.cht-box {\n  padding: 0.375rem 0.75rem;\n}\n.cht-input {\n  display: block;\n  width: 100%;\n  height: 2rem;\n  padding: 0 0.625rem;\n  border: 1px solid var(--cht-line);\n  border-radius: 0.5rem;\n  background: var(--cht-panel);\n  color: inherit;\n  font: inherit;\n}\n.cht .cht-search:focus-visible {\n  outline: none;\n}\n.cht-input::placeholder,\n.cht-new-title::placeholder,\n.cht-new-notes::placeholder {\n  color: var(--text-metadata);\n}\n.cht-input.cht-description,\n.cht-input.cht-rename {\n  height: auto;\n  padding: 0.375rem 0.625rem;\n  line-height: 1.25rem;\n  resize: none;\n}\n.cht-input.cht-rename {\n  margin: 0;\n  border-color: var(--cht-accent);\n  font-weight: 500;\n}\n.cht-task-row .cht-rename {\n  flex: 1;\n  height: 2rem;\n  padding-block: 0.3125rem;\n}\n.cht-named-text {\n  display: flex;\n  flex-direction: column;\n  min-width: 0;\n  padding-block: 0.25rem;\n}\n.cht-named-text small {\n  color: var(--text-metadata);\n  font-size: 0.75rem;\n}\n.cht-menu > .cht-input {\n  margin-bottom: 0.25rem;\n}\n.cht-colors {\n  display: flex;\n  gap: 0.375rem;\n  padding: 0.25rem 0.375rem 0.375rem;\n}\n.cht .cht-colors button {\n  width: 1rem;\n  height: 1rem;\n  padding: 0;\n  border-radius: 50%;\n  background: var(--tint);\n}\n.cht .cht-colors button[aria-pressed=\"true\"] {\n  box-shadow:\n    0 0 0 2px var(--cht-menu),\n    0 0 0 4px var(--tint);\n}\n.cht-ask {\n  display: flex;\n  flex-wrap: wrap;\n  justify-content: flex-end;\n  gap: 0.375rem;\n  width: 15rem;\n  padding: 0.375rem;\n}\n.cht-ask p {\n  width: 100%;\n  margin: 0 0 0.25rem;\n  line-height: 1.25rem;\n  overflow-wrap: anywhere;\n}\n\n.cht-due {\n  width: 17.5rem;\n  padding: 0.5rem;\n}\n.cht-soon {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 0.25rem;\n  margin-bottom: 0.5rem;\n}\n.cht-soon button.cht-control {\n  min-height: 1.5rem;\n  padding: 0 0.625rem;\n  font-size: 0.75rem;\n}\n.cht-calendar header {\n  display: flex;\n  align-items: center;\n  gap: 0.25rem;\n  padding-left: 0.5rem;\n}\n.cht-calendar b {\n  flex: 1;\n  font-weight: 600;\n}\n.cht-days {\n  display: grid;\n  grid-template-columns: repeat(7, 1fr);\n  margin-top: 0.25rem;\n  text-align: center;\n}\n.cht-weekday {\n  padding: 0.25rem 0;\n  color: var(--text-metadata);\n  font-size: 0.75rem;\n}\n.cht .cht-days button {\n  height: 2rem;\n  padding: 0;\n  border-radius: 0.5rem;\n  text-align: center;\n}\n.cht .cht-days button[data-outside] {\n  color: var(--text-metadata);\n}\n.cht .cht-days button:hover {\n  background: var(--cht-hover);\n}\n.cht .cht-days button[aria-current] {\n  color: var(--cht-accent);\n  font-weight: 600;\n}\n.cht .cht-days button[aria-pressed=\"true\"] {\n  background: var(--cht-accent);\n  color: #fff;\n}\n\n/* Dialogs. */\n.cht-dialog-title {\n  display: inline-flex;\n  align-items: center;\n  gap: 0.5rem;\n  font-size: inherit;\n}\n.cht-form {\n  display: flex;\n  flex-direction: column;\n  gap: 0.75rem;\n}\n.cht-create-more {\n  display: inline-flex;\n  align-items: center;\n  margin-right: auto;\n}\n.cht-new-title {\n  width: 100%;\n  padding: 0.25rem 0;\n  border: 0;\n  outline: none;\n  background: none;\n  color: inherit;\n  font: inherit;\n  font-size: 1.0625rem;\n  font-weight: 600;\n}\n.cht .cht-new-title:focus-visible {\n  outline: none;\n}\n.cht-new-notes {\n  width: 100%;\n  min-height: 5rem;\n  padding: 0.625rem 0.75rem;\n  border: 1px solid var(--cht-line);\n  border-radius: 0.625rem;\n  background: var(--surface-inset);\n  color: inherit;\n  font: inherit;\n  line-height: 1.25rem;\n  resize: vertical;\n}\n.cht-panel-form {\n  display: flex;\n  flex-direction: column;\n  gap: 0.5rem;\n  padding: 0.25rem 0 0.5rem;\n}\n.cht-panel-form .cht-hint {\n  margin: 0;\n}\n.cht-link-field {\n  display: flex;\n  align-items: center;\n  gap: 0.375rem;\n}\n.cht-link-field > :first-child {\n  flex: 1;\n  min-width: 0;\n}\n/* As high as the button beside it. */\n.cht-link-field input {\n  height: 2rem;\n  min-height: 0;\n  padding: 0 0.75rem;\n}\n/* On the red, a field without a ground of its own hardly shows. */\n.cht-waiting-note input {\n  border-color: color-mix(in srgb, var(--text-standard) 22%, transparent);\n  background: var(--cht-panel);\n}\n.cht button.cht-found-task {\n  display: flex;\n  align-items: center;\n  gap: 0.5rem;\n  width: 100%;\n  min-height: 2rem;\n  padding: 0 0.5rem;\n  border-radius: 0.5rem;\n}\n.cht button.cht-found-task:hover {\n  background: var(--cht-hover);\n}\n.cht button.cht-found-task[aria-pressed=\"true\"] {\n  background: color-mix(in srgb, var(--cht-accent) 22%, transparent);\n}\n.cht-away {\n  display: flex;\n  flex-direction: column;\n  gap: 0.5rem;\n  /* Room for the tabs' focus ring. */\n  padding-top: 0.25rem;\n}\n.cht-archived {\n  max-height: 21rem;\n  overflow-y: auto;\n}\n.cht-archived-task {\n  display: flex;\n  align-items: center;\n  gap: 0.5rem;\n  min-height: 2.75rem;\n}\n.cht-deleted-task {\n  display: flex;\n  flex: 1;\n  align-items: center;\n  gap: 0.5rem;\n  min-width: 0;\n  padding-left: 0.5rem;\n}\n.cht-deleted-task small {\n  flex: none;\n  margin-left: auto;\n  color: var(--text-metadata);\n  font-size: 0.75rem;\n}\n.cht-archived-note {\n  display: flex;\n  align-items: center;\n  gap: 0.5rem;\n  min-height: 2.5rem;\n  margin: 0 0 0.25rem;\n  padding: 0.25rem 0.25rem 0.25rem 0.75rem;\n  border-radius: 0.625rem;\n  background: var(--surface-inset);\n  color: var(--text-subtle);\n}\n.cht-pills {\n  display: flex;\n  gap: 0.25rem;\n}\n.cht-pills button.cht-pill {\n  flex: 0 1 auto;\n  gap: 0.3125rem;\n  padding: 0 0.5rem;\n}\n.cht-pills button.cht-named {\n  flex-shrink: 1000;\n  min-width: 5.5rem;\n}\n.cht-pills button.cht-unset {\n  flex: none;\n}\n.cht-link-types {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 0.25rem;\n}\n.cht .cht-link-types button.cht-pill {\n  padding: 0 0.5rem;\n  color: var(--text-subtle);\n}\n.cht .cht-link-types button.cht-pill[aria-pressed=\"true\"] {\n  background: color-mix(in srgb, var(--text-standard) 14%, transparent);\n  color: var(--text-standard);\n}\n.cht-types {\n  display: flex;\n  flex-direction: column;\n  gap: 0.375rem;\n}\n.cht-types label {\n  display: flex;\n  align-items: center;\n  gap: 0.5rem;\n  cursor: pointer;\n}\n.cht-types input {\n  margin: 0;\n  accent-color: var(--cht-accent);\n}\n.cht-permission {\n  display: flex;\n  align-items: center;\n  gap: 1rem;\n  min-height: 2.75rem;\n  border-bottom: 1px solid var(--cht-line);\n}\n.cht-permission:nth-last-of-type(1) {\n  border: 0;\n}\n.cht-permission > span:first-child {\n  flex: 1;\n}\n\n/* In a chat. */\n.cht button.cht-chat-card {\n  display: flex;\n  flex-direction: column;\n  gap: 0.375rem;\n  width: 22rem;\n  max-width: 100%;\n  padding: 0.6875rem 0.75rem;\n  border: 1px solid var(--cht-line);\n  border-radius: 0.75rem;\n  background: var(--cht-card);\n}\n.cht button.cht-chat-card:hover {\n  background: color-mix(in srgb, var(--text-standard) 4%, var(--cht-card));\n}\n.cht-mention {\n  padding: 0 0.3125rem;\n  border-radius: 0.3125rem;\n  background: color-mix(in srgb, var(--cht-accent) 20%, transparent);\n  color: var(--text-mention, var(--cht-accent));\n  font-weight: 500;\n}\n.cht.cht-link {\n  display: inline;\n  font: inherit;\n  font-weight: 500;\n}\n.cht-link .cht-mark {\n  vertical-align: -0.125rem;\n}\n.cht-slot {\n  width: 100%;\n  height: 100%;\n}\n.cht-slot button.cht-chat-card {\n  justify-content: center;\n  gap: 0.125rem;\n  width: 100%;\n  height: 100%;\n  padding-block: 0;\n}\n.cht-slot .cht-title {\n  overflow: hidden;\n  font-size: 0.8125rem;\n  line-height: 1.125rem;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n/* The filters where their names don't fit. */\n.cht-filters[data-bare] > * {\n  margin-right: -0.1875rem;\n}\n.cht .cht-filters[data-bare] button.cht-pill {\n  gap: 0.25rem;\n  padding: 0 0.25rem;\n}\n.cht .cht-filters[data-bare] button.cht-clear {\n  padding-right: 0.25rem;\n}\n.cht-filters[data-bare] .cht-filter-icon {\n  display: block;\n}\n.cht .cht-filters[data-bare] :is(.cht-pill .cht-cut, .cht-clear-all) {\n  display: none;\n}\n";
 
 // src/ui/page.tsx
-/** What every part of the pages reaches for: the board, the people, and one
-	* way to run a change and tell when it fails. */
 	const PageContext = react$1.createContext(void 0);
 	const PageProvider = PageContext.Provider;
 	function usePage() {
@@ -5654,10 +5413,7 @@ react = __toESM(react);
 		if (!page) throw new Error("Not inside a task page");
 		return page;
 	}
-	/** The app's controls, for what shows both here and in a chat. */
 	const UiContext = react$1.createContext(void 0);
-	/** The app's own tooltip on `children`, one element of ours; none without
-	* `text`. Only for what isn't said in it or beside it. */
 	function Hint({ below = false, children, text }) {
 		const ui = react$1.useContext(UiContext);
 		return ui && text ? /* @__PURE__ */ react$1.createElement(ui.Tooltip, {
@@ -5665,7 +5421,6 @@ react = __toESM(react);
 			side: below ? "bottom" : "top"
 		}, children) : children;
 	}
-	/** How wide the element is, kept current; 0 until it shows. */
 	function useWidth(element) {
 		const [width, setWidth] = react$1.useState(0);
 		react$1.useLayoutEffect(() => {
@@ -5679,9 +5434,7 @@ react = __toESM(react);
 		}, [element]);
 		return width;
 	}
-	/** Changes with the styles, so an updated plugin brings its own. */
 	const STYLE = `${PLUGIN_ID}-${styles_default.length}`;
-	/** Our styles and colours, for each separate piece the app places. */
 	function Styled({ as: Element = "div", className = "", ...props }) {
 		return /* @__PURE__ */ react$1.createElement(Element, {
 			...props,
@@ -5691,13 +5444,11 @@ react = __toESM(react);
 			precedence: "medium"
 		}, styles_default), props.children);
 	}
-	/** Escape leaves the field it is pressed in, not the app's tab around it. */
 	const onEscape = (leave) => (event) => {
 		if (event.key !== "Escape") return;
 		event.stopPropagation();
 		leave();
 	};
-	/** Names and pictures of `pubkeys`, kept current. */
 	function usePeople(session, pubkeys) {
 		const { media, names, profiles } = session;
 		const key = pubkeys.join();
@@ -5726,7 +5477,6 @@ react = __toESM(react);
 			};
 		};
 	}
-	/** Everyone in the channel, by name, the viewer first. */
 	function useMembers() {
 		const { session, state, viewer } = usePage();
 		const known = usePeople(session, [.../* @__PURE__ */ new Set([...state.roster.keys(), ...state.tasks.flatMap((task) => task.assignees)])].sort());
@@ -5742,7 +5492,6 @@ react = __toESM(react);
 			person
 		};
 	}
-	/** How long a notice offers to undo something. */
 	const UNDO_MS = 5e3;
 	const messageOf = (reason) => reason instanceof Error ? reason.message : "Something went wrong.";
 	const FIELD_NAME$1 = {
@@ -5752,7 +5501,6 @@ react = __toESM(react);
 		refs: "links",
 		waiting: "“waiting for”"
 	};
-	/** Runs changes, with a notice for what went wrong. */
 	function useChanges() {
 		const { board, channel, closeTask, session, state, ui, viewer } = usePage();
 		const { person } = useMembers();
@@ -5762,7 +5510,6 @@ react = __toESM(react);
 				tone: "error"
 			});
 		};
-		/** False when it failed; the person has been told. */
 		const attempt = async (work) => {
 			try {
 				await work();
@@ -5791,7 +5538,6 @@ react = __toESM(react);
 			return id;
 		};
 		const startChat = (task) => attempt(() => newChat(board, channel, task, post));
-		/** Tells people other than the viewer that the task is theirs. */
 		const tell = async (task, pubkeys) => {
 			const others = pubkeys.filter((pubkey) => pubkey !== viewer).map(person);
 			if (!others.length) return;
@@ -5801,8 +5547,6 @@ react = __toESM(react);
 				failed(/* @__PURE__ */ new Error("Assigned, but the message couldn't be sent."));
 			}
 		};
-		/** Sets what the task waits for, or ends it, and tells whom that concerns.
-		* False when it wasn't saved. */
 		const wait = async (task, waiting) => {
 			let saved;
 			await attempt(async () => {
@@ -5815,8 +5559,6 @@ react = __toESM(react);
 			if (who && state.roster.has(who)) tellWaiting(board, channel, saved, task.waiting, person(who), post).catch(() => failed(/* @__PURE__ */ new Error("Saved, but the message couldn't be sent.")));
 			return true;
 		};
-		/** Answers whoever asked what `task` waits for, which ends the wait. False
-		* when it wasn't sent. */
 		const reply = (task, text) => attempt(async () => {
 			const { waiting } = task;
 			if (!waiting) return;
@@ -5827,7 +5569,6 @@ react = __toESM(react);
 			if (board.can("editTasks")) settle(await board.editTask(task, over), over);
 			ui.toast({ message: "Replied in the task's chat." });
 		});
-		/** Off the board and out of its panel, or back in its lane. */
 		const archive = async (task, archived) => {
 			if (archived) closeTask(task.id);
 			if (!await edit(task, { archived })) return;
@@ -5876,8 +5617,6 @@ react = __toESM(react);
 	}
 
 // src/ui/popover.tsx
-/** Menus of our own triggers. They sit in the browser's top layer (the
-	* `popover` attribute), so nothing clips them, in a dialog neither. */
 	const GAP = 4;
 	const EDGE = 8;
 	function Popup({ align = "start", anchor, children, label, onClose }) {
@@ -5994,7 +5733,6 @@ react = __toESM(react);
 			onClose: close
 		}, children)) : null);
 	}
-	/** A right click's menu; `at` is where, until `onClose`. */
 	function ContextMenu({ at, children, label, onClose }) {
 		return /* @__PURE__ */ react$1.createElement(CloseMenu.Provider, { value: onClose }, /* @__PURE__ */ react$1.createElement(Popup, {
 			anchor: at,
@@ -6021,7 +5759,6 @@ react = __toESM(react);
 	const MenuTitle = ({ children }) => /* @__PURE__ */ react$1.createElement("div", { className: "cht-caption" }, children);
 
 // src/ui/Lanes.tsx
-/** A lane's heading and what those who may do with it. */
 	function LaneHead({ count, lane, onAdd, onDialog }) {
 		const { board, state } = usePage();
 		const { attempt } = useChanges();
@@ -6190,7 +5927,6 @@ react = __toESM(react);
 	}
 
 // src/ui/parts.tsx
-/** Small pieces several pages show. */
 	const TINTS = [
 		"blue",
 		"green",
@@ -6246,13 +5982,11 @@ react = __toESM(react);
 			size: 12
 		}), dayLabel(task.due, today));
 	}
-	/** Whether `task` can't go on without the viewer. */
 	function useWaitsForMe() {
 		const { state, viewer } = usePage();
 		return (task) => task.waiting?.person === viewer && isWaiting(task, state.lanes);
 	}
 	const isWaiting = (task, lanes) => !!task.waiting && !task.archived && isUnfinished(laneFor(lanes, task));
-	/** What `task` waits for, as the viewer reads it. */
 	function Waits({ children, task }) {
 		const { state, viewer } = usePage();
 		const { person } = useMembers();
@@ -6261,7 +5995,6 @@ react = __toESM(react);
 		const asker = waiting.by && waiting.by !== viewer ? ` · ${person(waiting.by).name}` : "";
 		return children(waiting.person === viewer ? `Waiting for you${asker}` : waiting.person ? `Waiting for ${person(waiting.person).name}` : "Waiting", waiting.reason);
 	}
-	/** The same on one line, or an icon where there is no room for it. */
 	const WaitsLine = ({ task }) => /* @__PURE__ */ react$1.createElement(Waits, { task }, (title, reason) => /* @__PURE__ */ react$1.createElement(Hint, { text: `${title}: ${reason}` }, /* @__PURE__ */ react$1.createElement("span", { className: "cht-waits-line" }, /* @__PURE__ */ react$1.createElement(Icon, {
 		name: "hourglass",
 		size: 14
@@ -6291,9 +6024,6 @@ react = __toESM(react);
 	}
 
 // src/ui/view.ts
-/** How a channel's tasks are shown: filters for as long as the app runs, the
-	* display options on this device. */
-	/** Where the app shows the tab: in the centre or beside the conversation. */
 	const PANES = ["main", "side"];
 	const CARD_FIELDS = [
 		"number",
@@ -6303,7 +6033,6 @@ react = __toESM(react);
 		"labels",
 		"module"
 	];
-	/** Days since they were finished that tasks stay in finished lanes. */
 	const DONE_DAYS = {
 		week: 7,
 		month: 30,
@@ -6389,8 +6118,6 @@ react = __toESM(react);
 	}
 
 // src/ui/Board.tsx
-/** The tasks themselves: lanes side by side, or one list by lane. */
-	/** A press opens the task, or closes it again; a double press renames it. */
 	const presses = (toggle, rename) => ({
 		onClick: toggle,
 		onDoubleClick: rename,
@@ -6457,7 +6184,6 @@ react = __toESM(react);
 			task
 		}));
 	}
-	/** How many a finished lane leaves out, and why. */
 	function Older({ count }) {
 		const [{ doneWindow }] = useDisplay();
 		return count ? /* @__PURE__ */ react$1.createElement("p", { className: "cht-older" }, count, " older hidden · ", DONE_NAME[doneWindow].toLowerCase(), " shown") : null;
@@ -6526,8 +6252,6 @@ react = __toESM(react);
 		...swimlane ? { swimlane } : {},
 		shown: swimlane ? column.shown.filter(swimlane.has) : column.shown
 	}));
-	/** Where the dragged card would land: the cell under the pointer, or the
-	* nearest one between two, and the slot among its other cards. */
 	function useDrop(board, drag) {
 		const [drop, setDrop] = react$1.useState(null);
 		react$1.useEffect(() => {
@@ -6727,7 +6451,6 @@ react = __toESM(react);
 			style: { width: drag.width }
 		}, /* @__PURE__ */ react$1.createElement(CardBody, { task: drag.task })) : null));
 	}
-	/** What a swimlane is for, as elsewhere a module, priority or label shows. */
 	function SwimlaneName({ by, id }) {
 		const { labels, modules } = usePage().state;
 		if (by === "priority") {
@@ -6787,8 +6510,6 @@ react = __toESM(react);
 	}
 
 // src/ui/choices.tsx
-/** What a task's fields can be set to, as the inside of a menu: the same in
-	* the panel, a right click, New task and the filters. */
 	function LaneChoices({ onChange, value }) {
 		const { lanes } = usePage().state.lanes;
 		return lanes.map((lane) => /* @__PURE__ */ react$1.createElement(MenuItem, {
@@ -6822,7 +6543,6 @@ react = __toESM(react);
 		value
 	});
 	const includes = (name, search) => name.toLowerCase().includes(search.trim().toLowerCase());
-	/** The channel's people and agents. As a filter, "" stands for nobody. */
 	function PeopleChoices({ filter, myself = filter ? "Me" : "Assign to me", onChange, value }) {
 		const { viewer } = usePage();
 		const { members } = useMembers();
@@ -6848,8 +6568,6 @@ react = __toESM(react);
 			onSelect: () => onChange(toggled(value, ""))
 		}, "Unassigned") : null, others.length ? /* @__PURE__ */ react$1.createElement(MenuLine, null) : null, group("People", others.filter(({ agent }) => !agent)), group("Agents", others.filter(({ agent }) => agent)), found.length ? null : /* @__PURE__ */ react$1.createElement(MenuTitle, null, "No one by that name"));
 	}
-	/** Whoever was added is told in the channel once the menu closes, all in one
-	* message, unless the box is ticked by then. */
 	function AssignChoices({ task }) {
 		const { ui } = usePage();
 		const { edit, tell } = useChanges();
@@ -6933,8 +6651,6 @@ react = __toESM(react);
 			tone: "danger"
 		}, "Delete ", kind) : null);
 	}
-	/** Labels or modules to pick from, and, for those who may, to make and edit.
-	* `picking` alone, as in a filter, makes none. */
 	function NamedChoices({ archived = [], items, kind, many, onChange, picking, value }) {
 		const { board } = usePage();
 		const { attempt } = useChanges();
@@ -7018,7 +6734,6 @@ react = __toESM(react);
 		picking: !!props.picking,
 		value: props.value
 	});
-	/** A task has one module; a filter can take several. Finished ones go last. */
 	function ModuleChoices({ picking = false, ...props }) {
 		const { state } = usePage();
 		const finished = (module) => {
@@ -7047,7 +6762,6 @@ react = __toESM(react);
 		week: "Next 7 days",
 		none: "No due date"
 	};
-	/** When tasks are due, as a filter. */
 	const DuePeriods = ({ onChange, value }) => DUES.map((due) => /* @__PURE__ */ react$1.createElement(MenuItem, {
 		checked: value.includes(due),
 		keepOpen: true,
@@ -7082,7 +6796,6 @@ react = __toESM(react);
 		ArrowUp: -7,
 		ArrowDown: 7
 	};
-	/** A month of days; the arrow keys walk them, into the next month too. */
 	function Calendar({ onChoose, today, value }) {
 		const [at, setAt] = react$1.useState(value ?? today);
 		const grid = react$1.useRef(null);
@@ -7131,13 +6844,10 @@ react = __toESM(react);
 	}
 
 // src/ui/dialogs.tsx
-/** New task, Permissions and the question before deleting a task. */
 	const Title = ({ children, icon }) => /* @__PURE__ */ react$1.createElement("span", { className: "cht cht-dialog-title" }, /* @__PURE__ */ react$1.createElement(Icon, {
 		name: icon,
 		size: 18
 	}), children);
-	/** All fields stay on one row: long names give way first, then other values,
-	* and a field not set keeps its name. */
 	const pillFor = (value) => value === void 0 ? "cht-pill cht-unset" : value.length > 12 ? "cht-pill cht-named" : "cht-pill";
 	function NewTask({ from, onClose }) {
 		const { board, openTask, state, today, ui, viewer } = usePage();
@@ -7149,7 +6859,6 @@ react = __toESM(react);
 		});
 		const [quietly, setQuietly] = react$1.useState(false);
 		const [saving, setSaving] = react$1.useState(false);
-		/** Stays open, with the same choices, for the next task. */
 		const [more, setMore] = react$1.useState(false);
 		const title = react$1.useRef(null);
 		const set = (change) => setTask((now) => ({
@@ -7355,7 +7064,6 @@ react = __toESM(react);
 		value: "deleted",
 		label: "Deleted"
 	}];
-	/** What is off the board, to bring back. */
 	function ArchivedTasks({ onClose }) {
 		const { board, ui } = usePage();
 		const [tab, setTab] = react$1.useState("archived");
@@ -7466,8 +7174,6 @@ react = __toESM(react);
 	}
 
 // src/ui/Overview.tsx
-/** The tasks at a glance: in numbers, by when they are due, by who has them. */
-	/** Rows of a card's list. */
 	const LISTED = 8;
 	const PROGRESS = [
 		"done",
@@ -7519,7 +7225,6 @@ react = __toESM(react);
 				total
 			})}%` } })));
 		};
-		/** The viewer's first, then those that someone else can move on. */
 		const urgency = (task) => waitsForMe(task) ? 0 : task.waiting?.person ? 1 : 2;
 		return /* @__PURE__ */ react$1.createElement("div", { className: "cht-overview" }, waiting.length ? /* @__PURE__ */ react$1.createElement(Group, {
 			icon: "hourglass",
@@ -7606,7 +7311,6 @@ react = __toESM(react);
 			type: "button"
 		}, /* @__PURE__ */ react$1.createElement("span", { "data-tone": tone }, mark, name), /* @__PURE__ */ react$1.createElement("strong", null, number));
 	}
-	/** What fits beside another list: no labels, no module. */
 	function Row({ onRename, renaming, selected, task, waiting = false }) {
 		const { openTask, state } = usePage();
 		const waitsForMe = useWaitsForMe();
@@ -7627,7 +7331,6 @@ react = __toESM(react);
 	}
 
 // src/ui/TaskMenu.tsx
-/** What can be done with a task: its panel's menu and a right click. */
 	const FIELDS = [
 		"Lane",
 		"Assigned to",
@@ -7668,7 +7371,6 @@ react = __toESM(react);
 			});
 		}
 	}
-	/** What the panel has no control for; the rest is beside it. */
 	function TaskActions({ onAsk, task }) {
 		const { board } = usePage();
 		const { archive, copy } = useChanges();
@@ -7686,7 +7388,6 @@ react = __toESM(react);
 			tone: "danger"
 		}, "Delete task") : null);
 	}
-	/** A right click's: also what the panel would have, as it may be closed. */
 	function TaskMenu({ onAsk, task }) {
 		const { board, channel, openTask, state } = usePage();
 		const { copy } = useChanges();
@@ -7729,7 +7430,6 @@ react = __toESM(react);
 	}
 
 // src/history.ts
-/** A task's versions told as what changed from one to the next. */
 	const RELATED = {
 		blocks: "Blocks",
 		blockedBy: "Blocked by",
@@ -7750,8 +7450,6 @@ react = __toESM(react);
 		}] : []];
 	}
 	const refName = (ref) => ref.title ?? addressOf(ref) ?? ref.key;
-	/** What `after` changed, without who; empty when only its place in the lane
-	* did. */
 	function changesOf(before, after, names) {
 		if (!after) return [{ text: "Deleted it" }];
 		if (!before) return [{ text: "Added it" }];
@@ -7800,9 +7498,6 @@ react = __toESM(react);
 	}
 
 // src/ui/Chat.tsx
-/** A task's chat: one thread of the channel, in Buzz's own view of it. */
-	/** Whether the thread's first message is still there; undefined until known.
-	* Nothing can be said in a thread that lost it. */
 	function useStarted(thread) {
 		const { board } = usePage();
 		const [found, setFound] = react$1.useState();
@@ -7866,7 +7561,6 @@ react = __toESM(react);
 	}
 
 // src/ui/TaskPanel.tsx
-/** One task: its fields, notes and history. */
 	const FIELD_ICON = {
 		Lane: /* @__PURE__ */ react$1.createElement(Icon, { name: "lane" }),
 		"Assigned to": /* @__PURE__ */ react$1.createElement(Icon, { name: "user" }),
@@ -7904,8 +7598,6 @@ react = __toESM(react);
 		}, /* @__PURE__ */ react$1.createElement("header", null, /* @__PURE__ */ react$1.createElement("h3", null, name), action), children);
 	}
 	const TYPING_PAUSE_MS = 2e3;
-	/** Text saved when typing pauses and when the person leaves it; what others
-	* save meanwhile shows unless it is being typed in. */
 	function Text({ label, lines, name, placeholder, task }) {
 		const { edit } = useChanges();
 		const [typed, setTyped] = react$1.useState();
@@ -7971,7 +7663,6 @@ react = __toESM(react);
 			value
 		});
 	}
-	/** Shown as the app shows a message; a press on it edits the text. */
 	function Notes({ task }) {
 		const { conversation, session } = usePage();
 		const { Markdown } = conversation.ui;
@@ -8011,7 +7702,6 @@ react = __toESM(react);
 			session
 		})));
 	}
-	/** One line of text under its own heading. */
 	function Line({ hint, label, name, task }) {
 		const may = useMayEdit(task);
 		if (!may && !task[name]) return null;
@@ -8034,7 +7724,6 @@ react = __toESM(react);
 			value: person ? [person] : []
 		});
 	}
-	/** Whom, or what, the task waits for. */
 	function WaitForm({ onClose, task }) {
 		const { ui, viewer } = usePage();
 		const { person } = useMembers();
@@ -8087,7 +7776,6 @@ react = __toESM(react);
 			type: "submit"
 		}, task.waiting ? "Save" : "Set")), /* @__PURE__ */ react$1.createElement("p", { className: "cht-hint" }, !who ? "Pick the channel member it's waiting on. Leave empty if it's waiting on something outside the channel." : who === viewer ? "The task shows in red for you." : `${person(who).name} is asked in the task's chat.`));
 	}
-	/** Before the task's fields, as it comes before the work. */
 	function WaitingNote({ task }) {
 		const { state, ui, viewer } = usePage();
 		const { person } = useMembers();
@@ -8125,7 +7813,6 @@ react = __toESM(react);
 			variant: "prominent"
 		}, "Reply")) : null));
 	}
-	/** What the task waits for among its fields: set, changed and cleared here. */
 	function WaitingField({ onEdit, task }) {
 		const { viewer } = usePage();
 		const { person } = useMembers();
@@ -8149,7 +7836,6 @@ react = __toESM(react);
 	}
 	const LINK_TYPES = ["address", ...RELATIONS];
 	const RESULTS = 8;
-	/** To an address, or to another task of the channel. */
 	function AddLink({ onClose, task }) {
 		const { state, ui } = usePage();
 		const { edit } = useChanges();
@@ -8392,7 +8078,6 @@ react = __toESM(react);
 		const putBack = async (then, field) => {
 			if (await edit(task, { [field]: then[field] }) && field === "assignees") tell(task, then.assignees.filter((one) => !task.assignees.includes(one)));
 		};
-		/** Fields changed again since the entry being drawn. */
 		const since = /* @__PURE__ */ new Set();
 		return /* @__PURE__ */ react$1.createElement("ol", { className: "cht-history" }, entries.map(({ at, by, changes, task: then }, index) => {
 			const past = new Set(since);
@@ -8470,8 +8155,6 @@ react = __toESM(react);
 	}
 
 // src/ui/Toolbar.tsx
-/** Above the tasks: which view, swimlanes, filters, search, display options,
-	* permissions, New. */
 	const HIDEABLE = ["backlog", "canceled"];
 	const FIELD_NAME = {
 		number: "ID",
@@ -8497,7 +8180,6 @@ react = __toESM(react);
 		comfortable: "Comfortable",
 		compact: "Compact"
 	};
-	/** One display option's choices, in place of the menu that led to them. */
 	function OptionChoices({ option }) {
 		const [display, setDisplay] = useDisplay();
 		const choices = (key, names) => Object.keys(names).map((value) => /* @__PURE__ */ react$1.createElement(MenuItem, {
@@ -8550,7 +8232,6 @@ react = __toESM(react);
 		const [display, setDisplay] = useDisplay();
 		const { overview } = display;
 		const shown = overview ? "overview" : wide ? display.layout : "list";
-		/** They slide on a press of their button, not when the page shows again. */
 		const [pressed, setPressed] = react$1.useState(false);
 		const tool = (name, label, pressed, onClick) => /* @__PURE__ */ react$1.createElement(Hint, {
 			below: true,
@@ -8562,7 +8243,6 @@ react = __toESM(react);
 			onClick,
 			type: "button"
 		}, /* @__PURE__ */ react$1.createElement(Icon, { name })));
-		/** One of several, of which one is always on. */
 		const choice = (icon, label, on, change) => /* @__PURE__ */ react$1.createElement(Hint, {
 			below: true,
 			key: label,
@@ -8612,7 +8292,6 @@ react = __toESM(react);
 			size: 14
 		}), /* @__PURE__ */ react$1.createElement("span", null, wide ? "New task" : "New")) : null));
 	}
-	/** Narrower, the filters show icons in place of their names. */
 	const NAMES_WIDTH = 368;
 	function Filter({ bare, children, chosen, icon, name, onClear }) {
 		const on = chosen.length > 0;
@@ -8651,7 +8330,6 @@ react = __toESM(react);
 			value: view.search
 		}));
 	}
-	/** Each shows what is chosen in it. */
 	function Filters({ open, slides }) {
 		const { channel, state, viewer } = usePage();
 		const { person } = useMembers();
@@ -8772,10 +8450,7 @@ react = __toESM(react);
 	}
 
 // src/ui/Tasks.tsx
-/** A channel's tasks, as its tab shows them. */
-	/** Room for two lanes and a bit; below it Kanban shows as the list. */
 	const KANBAN_WIDTH = 640;
-	/** Room for a task next to the board; below it the task takes its place. */
 	const BESIDE_WIDTH = 760;
 	const PANEL_WIDTH = 360;
 	const PANEL_MIN_WIDTH = 300;
@@ -8783,7 +8458,6 @@ react = __toESM(react);
 		const { session, status } = react$1.useSyncExternalStore(relay.subscribe, relay.snapshot);
 		return status === "ready" ? session : void 0;
 	}
-	/** The channel's board while this is shown, or why there is none. */
 	function useBoard(boards, session, channel) {
 		const [found, setFound] = react$1.useState({});
 		react$1.useEffect(() => {
@@ -8862,7 +8536,6 @@ react = __toESM(react);
 			useSplit
 		})));
 	}
-	/** A new task starts as what the person is looking at. */
 	const suggested = (filters) => ({
 		...filters.kinds.length === 1 ? { kind: filters.kinds[0] } : {},
 		...filters.priorities.length === 1 ? { priority: filters.priorities[0] } : {},
@@ -8877,11 +8550,8 @@ react = __toESM(react);
 		const { handle, ref: root } = useSplit(session.scope, `${PLUGIN_ID}.task`, PANEL_WIDTH, PANEL_MIN_WIDTH);
 		const width = useWidth(root);
 		const [dialog, setDialog] = react$1.useState();
-		/** The task whose title is a field on its card. */
 		const [renaming, setRenaming] = react$1.useState();
-		/** The task whose panel has a form open, and which. */
 		const [filling, setFilling] = react$1.useState();
-		/** The lane to bring into view once the tasks show. */
 		const [sought, setSought] = react$1.useState();
 		const [laneDialog, setLaneDialog] = react$1.useState();
 		const [menu, setMenu] = react$1.useState();
@@ -8890,7 +8560,6 @@ react = __toESM(react);
 		const pointed = menu && state.tasks.find(({ id }) => id === menu.id);
 		const wide = width >= KANBAN_WIDTH;
 		const beside = width >= BESIDE_WIDTH;
-		/** A task in place of the board, for want of room. */
 		const alone = open && !beside;
 		const search = view.search ?? "";
 		const narrowed = isFiltered(view.filters) || !!search.trim();
@@ -8938,7 +8607,6 @@ react = __toESM(react);
 		const close = () => setDialog(void 0);
 		const nothing = columns.every(({ older, shown }) => !shown.length && !older);
 		const kanban = display.layout === "kanban" && wide;
-		/** From the Overview to the tasks, as they were last shown. */
 		const show = ({ filters, lane }) => {
 			setView({
 				filters: {
@@ -8978,7 +8646,7 @@ react = __toESM(react);
 			description: board.can("addTasks") ? "Add what needs doing. Everyone in the channel sees it." : void 0,
 			frame: "none",
 			icon: /* @__PURE__ */ react$1.createElement(Icon, {
-				name: "task",
+				name: "board",
 				size: 24
 			}),
 			title: "No tasks yet"
@@ -9047,8 +8715,6 @@ react = __toESM(react);
 	}
 
 // src/ui/cards.tsx
-/** Tasks in the chat: a link to one, alone or in a sentence, and the message
-	* that tells someone they were assigned it. */
 	const nothing = () => () => {};
 	function useTask({ boards, relay }, { channel, task: id }) {
 		const session = useConnection(relay);
@@ -9101,7 +8767,6 @@ react = __toESM(react);
 			size: 12
 		}), dayLabel(task.due, today));
 	}
-	/** The whole card, for a message that is about nothing but the task. */
 	function TaskCard({ assigned, onOpen, place, services }) {
 		const { missing, person, state, task } = useTask(services, place);
 		return /* @__PURE__ */ react$1.createElement(Styled, null, /* @__PURE__ */ react$1.createElement("button", {
@@ -9125,8 +8790,6 @@ react = __toESM(react);
 			size: 14
 		}), missing)));
 	}
-	/** A link in a sentence. The app draws it as a link, and follows it itself
-	* where there is no conversation to open the task beside. */
 	function TaskLink({ services, url }) {
 		const place = taskIn(url);
 		const { missing, task } = useTask(services, place);
@@ -9140,7 +8803,6 @@ react = __toESM(react);
 			}
 		}, task ? /* @__PURE__ */ react$1.createElement(react$1.Fragment, null, /* @__PURE__ */ react$1.createElement(KindMark, { kind: task.kind }), " #", task.number, " ", task.title) : missing);
 	}
-	/** The card below a sentence with a link, in the app's slot of two lines. */
 	function SlotCard({ onOpen, services, url }) {
 		const place = taskIn(url);
 		const { missing, person, state, task } = useTask(services, place);
@@ -9160,12 +8822,10 @@ react = __toESM(react);
 			size: 14
 		}), missing))));
 	}
-	/** Below the task's card, in its chat, who was told of it is enough. */
 	const Told = ({ names }) => /* @__PURE__ */ react$1.createElement(Styled, { className: "cht-chips" }, "Assigned to", names.map((name) => /* @__PURE__ */ react$1.createElement("span", {
 		className: "cht-mention",
 		key: name
 	}, "@", name)));
-	/** What the plugin adds to conversations. */
 	const chatParts = (services) => ({
 		message: {
 			id: "task",
@@ -9207,10 +8867,6 @@ react = __toESM(react);
 	});
 
 // src/ui/pane.ts
-/** Tasks open in the centre, where lanes have room, or in the pane the person
-	* last moved them to. The app has no setting for a tab's pane, so this
-	* presses its own shortcut for moving one; without it the tab stays at the
-	* side. */
 	const tabOn = (target) => [...document.querySelectorAll("[role=\"tab\"]")].find((tab) => tab.dataset.tabValue?.endsWith(`:${target}`));
 	const paneOf = (tab) => tab.closest("[data-main-workspace]") ? "main" : "side";
 	const moveTo = (pane, target) => tabOn(target)?.dispatchEvent(new KeyboardEvent("keydown", {
@@ -9220,7 +8876,6 @@ react = __toESM(react);
 		bubbles: true,
 		cancelable: true
 	}));
-	/** The panel that ends in the update being made, if one does. */
 	let ending;
 	function useKeptPane(target) {
 		react$1.useLayoutEffect(() => {
@@ -9244,9 +8899,6 @@ react = __toESM(react);
 	}
 
 // src/index.tsx
-/** The plugin: a button in each channel's header opens its tasks in a tab in
-	* the centre, chats show tasks as cards, and agents get tools to work with
-	* them. */
 	function apply(ctx) {
 		const { conversation, pages, panels, relay } = ctx;
 		const ui = ctx.reflect.get("ui");
@@ -9269,7 +8921,7 @@ react = __toESM(react);
 			useSplit: panels.ui.useSplit,
 			conversation
 		};
-		const icon = /* @__PURE__ */ react$1.createElement(Icon, { name: "task" });
+		const icon = /* @__PURE__ */ react$1.createElement(Icon, { name: "board" });
 		panels.register({
 			id: "tasks",
 			title: "Tasks",
@@ -9324,8 +8976,6 @@ react = __toESM(react);
 		ctx.inject(["agents"], ({ agents }) => addTools(agents));
 	}
 	const noChannels = () => () => {};
-	/** Not in direct messages, nor in archived channels, where the app opens no
-	* tabs. */
 	function OpenTasks({ channel, open, relay, ui }) {
 		const session = useConnection(relay);
 		if (!react$1.useSyncExternalStore(session?.channels.subscribeList ?? noChannels, () => {
@@ -9334,7 +8984,7 @@ react = __toESM(react);
 		})) return null;
 		return /* @__PURE__ */ react$1.createElement(ui.IconButton, {
 			"aria-label": "Tasks",
-			icon: /* @__PURE__ */ react$1.createElement(Icon, { name: "task" }),
+			icon: /* @__PURE__ */ react$1.createElement(Icon, { name: "board" }),
 			onClick: () => open(tabOf(channel)),
 			size: "sm",
 			title: "Tasks"

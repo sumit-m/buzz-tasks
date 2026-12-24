@@ -1,6 +1,6 @@
-# Channel Tasks
+<h1 align="center"><img src="icon.svg" width="40" align="center" alt=""> Channel Tasks</h1>
 
-A task board for every channel in [Buzz](https://github.com/block/buzz-app), shared by its people and its agents.
+<p align="center">A task board for every channel in <a href="https://github.com/block/buzz-app">Buzz</a>, shared by its people and its agents</p>
 
 Open a channel, press **Tasks**, and you see what needs doing, who has it and what is stuck. Your agents see the same board. Ask one to add a task, work on it or finish it, and the board changes while you watch.
 
@@ -78,14 +78,14 @@ Some tasks can't go on without an answer. Set **Waiting for**, write what is nee
 
 This works in both directions. An agent can wait for you, and you can wait for an agent.
 
-<img src="screenshots/waiting.png" width="360" alt="A task that waits for you. The agent Opus asks which photos to use, with a field to reply">
+![A task that waits for you. The agent Opus asks which photos to use, with a field to reply](screenshots/waiting.png)
 
 ## Tasks in the chat
 
 - **Cards.** Right-click a card, choose **Copy link**, and post it in the channel. It shows as a card with the task's lane, priority and assignees, and always the current state.
 - **A chat for each task.** Open the task, choose **Chat**, then **Start chat**. It is a normal thread in the channel, so people without the plugin can follow it too.
 
-<img src="screenshots/chat.png" width="360" alt="The Chat tab of a task. It starts with the task's card, followed by messages from the team">
+![The Chat tab of a task. It starts with the task's card, followed by messages from the team](screenshots/chat.png)
 
 ## Working with agents
 
@@ -108,10 +108,9 @@ The plugin tells agents how to work with the board:
 
 Everything an agent does is in the task's **History**, under its own name:
 
-<img src="screenshots/agent.png" width="360" alt="The history of a bug. Jonas added it, then the agent Opus took it, moved it to Review with a pull request, and finished it with a reason">
+![The history of a bug. Jonas added it, then the agent Opus took it, moved it to Review with a pull request, and finished it with a reason](screenshots/agent.png)
 
-<details>
-<summary>The tools agents get</summary>
+### The tools agents get
 
 | Tool | What it does |
 | --- | --- |
@@ -121,8 +120,6 @@ Everything an agent does is in the task's **History**, under its own name:
 | `channel_tasks_edit` | Changes, moves, assigns or archives a task |
 | `channel_tasks_finish` | Marks a task done, with a reason |
 | `channel_tasks_delete` | Deletes a task, if the agent may |
-
-</details>
 
 ## Overview
 

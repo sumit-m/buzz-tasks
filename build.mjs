@@ -28,6 +28,8 @@ const { output } = await bundle.generate({
   exports: "named",
   globals: { react: "React", "react-dom": "ReactDOM" },
   minify: false,
+  // Addresses in a library's comments look like places the plugin contacts.
+  comments: { legal: true, annotation: false, jsdoc: false },
 });
 if (output.length !== 1) throw new Error("The plugin must be a single file");
 const { inject } = await import(new URL("./src/inject.ts", import.meta.url));

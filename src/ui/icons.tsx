@@ -1,5 +1,6 @@
-/** Tabler's icons (MIT License, Copyright (c) Paweł Kuna), and two of our own:
- * the half-filled circle of work in progress and the bars of a priority. */
+/*! Tabler's icons (MIT License, Copyright (c) 2020-2026 Paweł Kuna), and three of our
+ * own: the board, as on icon.svg, the half-filled circle of work in progress
+ * and the bars of a priority. */
 import * as React from "react";
 import type { LaneType } from "../settings.ts";
 import type { Kind, Priority } from "../task.ts";
@@ -12,6 +13,8 @@ const PATHS = {
     "M3 6a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-10M10 12h4",
   arrow: "M5 12h14M5 12l6 6M5 12l6 -6",
   back: "M15 6l-6 6l6 6",
+  board:
+    "M3 5a1 1 0 0 1 1 -1h3a1 1 0 0 1 1 1v14a1 1 0 0 1 -1 1h-3a1 1 0 0 1 -1 -1zM11 5a1 1 0 0 1 1 -1h3a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-3a1 1 0 0 1 -1 -1zM12 17l3 3l6 -6",
   bug: "M9 9v-1a3 3 0 0 1 6 0v1M8 9h8a6 6 0 0 1 1 3v3a5 5 0 0 1 -10 0v-3a6 6 0 0 1 1 -3M3 13h4M17 13h4M12 20v-6M4 19l3.35 -2M20 19l-3.35 -2M4 7l3.75 2.4M20 7l-3.75 2.4",
   calendar:
     "M4 7a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2zM16 3v4M8 3v4M4 11h16",
