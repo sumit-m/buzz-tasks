@@ -6,7 +6,7 @@ import {
   sizeText,
   withFile,
 } from "../src/files.ts";
-import { bareJpeg, barePng } from "../src/ui/pictures.ts";
+import { bare } from "../src/pictures.ts";
 
 const HASH = "a".repeat(64);
 const report = {
@@ -58,10 +58,8 @@ test("names are as the relay takes them, sizes as people read them", () => {
 });
 
 const text = (value: string) => [...value].map((one) => one.charCodeAt(0));
-const joined = (parts: readonly Uint8Array[]) =>
-  parts.flatMap((part) => [...part]);
 
-test("pictures lose what was written in them, not the picture", () => {
+test("pictures lose what was written in them, not the picture", async () => {
   const section = (marker: number, body: number[]) => [
     0xff,
     marker,
@@ -79,7 +77,7 @@ test("pictures lose what was written in them, not the picture", () => {
     ...section(0xfe, text("comment")),
     ...scan,
   ]);
-  expect(joined(bareJpeg(jpeg))).toEqual([...start, ...table, ...scan]);
+  expect([...(await bare(jpeg))]).toEqual([...start, ...table, ...scan]);
 
   const chunk = (name: string, body: number[]) => [
     0,
@@ -93,7 +91,7 @@ test("pictures lose what was written in them, not the picture", () => {
   const head = [...text("\x89PNG\r\n\x1a\n"), ...chunk("IHDR", [1])];
   const rest = [...chunk("tRNS", [2]), ...chunk("IDAT", [3])];
   const png = [...head, ...chunk("eXIf", [4]), ...rest, ...chunk("IEND", [])];
-  expect(joined(barePng(new Uint8Array(png)))).toEqual([
+  expect([...(await bare(new Uint8Array(png)))]).toEqual([
     ...head,
     ...rest,
     ...chunk("IEND", []),

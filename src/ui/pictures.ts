@@ -2,6 +2,8 @@
  * program wrote in them, such as where they were taken. The relay refuses
  * those that have it. */
 
+import { bare } from "../pictures.ts";
+
 /** What the relay takes. */
 const MOST_PIXELS = 25_000_000;
 const MOVES = /acTL|ANIM/;
@@ -30,44 +32,7 @@ export async function cleanPicture(file: File): Promise<File> {
   );
   if (!drawn) throw new Error("This picture couldn't be prepared.");
   const bytes = new Uint8Array(await drawn.arrayBuffer());
-  return new File(
-    type === "image/jpeg" ? bareJpeg(bytes) : barePng(bytes),
-    file.name.replace(/\.webp$/i, ".png"),
-    { type },
-  );
-}
-
-type Bytes = Uint8Array<ArrayBuffer>;
-const viewOf = ({ buffer, byteLength, byteOffset }: Bytes) =>
-  new DataView(buffer, byteOffset, byteLength);
-
-/** Without its application and comment sections, which browsers add too. */
-export function bareJpeg(bytes: Bytes): Bytes[] {
-  const view = viewOf(bytes);
-  const kept = [bytes.subarray(0, 2)];
-  let at = 2;
-  while (at + 4 <= bytes.length) {
-    const marker = view.getUint16(at);
-    // From here on it is the picture itself.
-    if (marker === 0xffda) break;
-    const end = at + 2 + view.getUint16(at + 2);
-    if (marker !== 0xfffe && (marker < 0xffe0 || marker > 0xffef))
-      kept.push(bytes.subarray(at, end));
-    at = end;
-  }
-  return [...kept, bytes.subarray(at)];
-}
-
-/** With only the parts that draw it. */
-export function barePng(bytes: Bytes): Bytes[] {
-  const view = viewOf(bytes);
-  const kept = [bytes.subarray(0, 8)];
-  for (let at = 8; at + 12 <= bytes.length; ) {
-    const end = at + 12 + view.getUint32(at);
-    const name = String.fromCharCode(...bytes.subarray(at + 4, at + 8));
-    if (/^[A-Z]/.test(name) || name === "tRNS")
-      kept.push(bytes.subarray(at, end));
-    at = end;
-  }
-  return kept;
+  return new File([await bare(bytes)], file.name.replace(/\.webp$/i, ".png"), {
+    type,
+  });
 }

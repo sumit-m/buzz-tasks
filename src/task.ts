@@ -335,6 +335,12 @@ export function rebase(
       ...now[set].filter((one) => mine.has(mark(one)) || !was.has(mark(one))),
       ...wanted.filter((one) => !was.has(mark(one)) && !theirs.has(mark(one))),
     ];
+    // Of two files of one name, each to replace the same one, the later stays.
+    if (set === "files")
+      next.files = (next.files as TaskFile[]).filter(
+        ({ name }, at, files) =>
+          files.findLastIndex((file) => file.name === name) === at,
+      );
   }
   return { changes: next as Partial<TaskFields>, clashes };
 }

@@ -1,5 +1,5 @@
 /** What agents work with tasks by, and the tools it makes in Buzz Desktop. */
-import { type AgentClient, atBoard } from "./agent.ts";
+import { type AgentClient, atBoard, UPLOAD_MS } from "./agent.ts";
 import {
   type Args,
   add,
@@ -57,6 +57,9 @@ const choice = (values: readonly string[], description?: string) => ({
 
 const channel = text("A channel's id. Default: the channel you're working in.");
 const task = text("Its number, such as 12, or its link.");
+const files = texts(
+  "Local files to attach, by path: finished work, or something others need in order to help, such as a long log. Don't attach working files. Never attach secrets: anyone in the community with a file's address can open it. A file with the same name replaces the one on the task.",
+);
 const fields = {
   title: text(),
   notes: text("Markdown."),
@@ -81,6 +84,7 @@ const fields = {
   ),
   blocked_by: texts("Tasks to finish first, by number. Added to those it has."),
   links: texts("Web addresses, such as a pull request. Added to those it has."),
+  files,
 };
 
 /** One thing agents can do, for any way they can be offered it. */
@@ -116,7 +120,8 @@ function operation(
         typeof args.task === "string" && placeIn(args.task.trim())?.channel;
       const at = given || linked || context.channel;
       if (!at) throw new Error("Which channel? Give channel, its id.");
-      return atBoard(client, at, read, (desk) => command(desk, args));
+      const most = args.files ? UPLOAD_MS : undefined;
+      return atBoard(client, at, read, (desk) => command(desk, args), most);
     },
   };
 }
@@ -142,7 +147,7 @@ export const OPERATIONS: readonly Operation[] = [
   ),
   operation(
     "show",
-    'Show one task in full: "done when", notes, linked tasks, chat. Read before starting a task.',
+    'Show one task in full: "done when", notes, files, linked tasks, chat. Read before starting a task.',
     { task },
     ["task"],
     show,
@@ -165,6 +170,7 @@ export const OPERATIONS: readonly Operation[] = [
     {
       task,
       ...fields,
+      remove_files: texts("Names of files to remove from the task."),
       tick: texts(
         "Checklist items in the notes to tick, matched by their text.",
       ),
@@ -184,7 +190,7 @@ export const OPERATIONS: readonly Operation[] = [
   operation(
     "finish",
     'Mark a task done. Check its "done when" first, and give a one-line reason, e.g. the merged pull request.',
-    { task, evidence: text("One line on why it's done.") },
+    { task, evidence: text("One line on why it's done."), files },
     ["task", "evidence"],
     finish,
   ),

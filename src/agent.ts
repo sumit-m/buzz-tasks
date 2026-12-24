@@ -3,6 +3,7 @@
 import { openBoard } from "./board.ts";
 import type { Desk } from "./commands.ts";
 import { dayOf } from "./dates.ts";
+import { nameIn, typeOf } from "./files.ts";
 import { refusalOf } from "./host.ts";
 import type { LiveSet, Port, SaveOutcome } from "./port.ts";
 import { type EventTemplate, isObject, type RelayEvent } from "./record.ts";
@@ -20,6 +21,24 @@ export type AgentClient = Readonly<{
     options?: { signal?: AbortSignal | undefined },
   ): Promise<readonly RelayEvent[]>;
   publish(template: EventTemplate): Promise<RelayEvent>;
+  /** A local file's bytes. */
+  read?(path: string): Promise<Uint8Array>;
+  /** Uploads a file; `type` is a hint. */
+  upload?(
+    data: Uint8Array,
+    type: string,
+  ): Promise<
+    Readonly<{
+      url: string;
+      type: string;
+      size: number;
+      sha256: string;
+      dim?: string;
+    }>
+  >;
+  /** What this agent does to open a file by its address, when that isn't
+   * Buzz's own tool. */
+  opener?: string;
 }>;
 
 /** Records asked for at once. An agent's answer may be 8 MB and a record is
@@ -30,6 +49,8 @@ const PAGE = 200;
 const MOST = 4096;
 const TOO_MANY = "error: sync set exceeds max_events";
 const CALL_MS = 60_000;
+/** With files to upload. */
+export const UPLOAD_MS = 600_000;
 const MESSAGE = 9;
 const PROFILE = 0;
 
@@ -112,7 +133,7 @@ function agentPort(
   };
 }
 
-function nameIn(profile: RelayEvent): string | undefined {
+function calledIn(profile: RelayEvent): string | undefined {
   try {
     const content: unknown = JSON.parse(profile.content);
     if (!isObject(content)) return undefined;
@@ -130,11 +151,12 @@ export async function atBoard<T>(
   channel: string,
   read: Map<string, Task>,
   work: (desk: Desk) => Promise<T>,
+  most = CALL_MS,
 ): Promise<T> {
   const relay = client.relayAuthor ?? (await client.relayAuthorLookup?.());
   if (!relay) throw new Error("Tasks aren't available in this community.");
   const signal = AbortSignal.any([
-    AbortSignal.timeout(CALL_MS),
+    AbortSignal.timeout(most),
     ...(client.signal ? [client.signal] : []),
   ]);
   signal.throwIfAborted();
@@ -174,7 +196,7 @@ export async function atBoard<T>(
             { signal },
           );
           for (const profile of profiles) {
-            const name = nameIn(profile);
+            const name = calledIn(profile);
             if (name) names.set(profile.pubkey, name);
           }
         }
@@ -192,6 +214,20 @@ export async function atBoard<T>(
           ],
         });
         return id;
+      },
+      opener: client.opener ?? "call media_get with its address",
+      async attach(path) {
+        if (!client.read || !client.upload)
+          throw new Error("Files can't be attached here.");
+        const data = await client.read(path);
+        if (!data.length) throw new Error(`Nothing saved: ${path} is empty.`);
+        signal.throwIfAborted();
+        const { dim, sha256, size, type, url } = await client.upload(
+          data,
+          typeOf(data),
+        );
+        signal.throwIfAborted();
+        return { name: nameIn(path), url, type, size, hash: sha256, dim };
       },
     });
   } finally {

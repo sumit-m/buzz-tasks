@@ -142,6 +142,62 @@ test("an agent ticks items by their words, in the notes as they are now", async 
   );
 });
 
+test("an agent's files go on the task, one of the same name in place of the old", async () => {
+  const { agent, person, relay } = channel();
+  const [bo, mia] = [agent("bo"), await person("mia")];
+  expect(
+    await bo("add", { title: "Report", files: ["/work/report.md"] }),
+  ).toContain("Files on the task now: report.md");
+  const shown = () => bo("show", { task: "1" });
+  expect(await shown()).toContain(
+    "- report.md (15 B): https://example.org/media/0\nTo open one, call media_get with its address.",
+  );
+  await vi.waitFor(() => expect(only(mia).files).toHaveLength(1));
+  const theirs = {
+    name: "log.txt",
+    url: "https://example.org/media/log",
+    type: "text/plain",
+    size: 3,
+    hash: "log",
+  };
+  const task = only(mia);
+  await mia.editTask(task, { files: [...task.files, theirs] });
+  await bo("edit", { task: "1", files: "C:\\work\\new\\report.md" });
+  await bo("finish", {
+    task: "1",
+    evidence: "Sent",
+    files: ["/work/chart.png"],
+  });
+  const names = () => only(mia).files.map(({ name }) => name);
+  await vi.waitFor(() =>
+    expect(names()).toEqual(["log.txt", "report.md", "chart.png"]),
+  );
+  expect(relay.uploads.get(only(mia).files[1]?.url ?? "")).toContain("new");
+  expect(
+    await bo("edit", { task: "1", remove_files: ["log.txt", "chart.png"] }),
+  ).toContain("Files on the task now: report.md");
+  await vi.waitFor(() => expect(names()).toEqual(["report.md"]));
+});
+
+test("files that can't go on a task leave it as it was", async () => {
+  const { agent, person, relay } = channel();
+  const [bo, mia] = [agent("bo"), await person("mia")];
+  const { head } = await mia.addTask({ title: "Report" });
+  const edit = (args: object) => bo("edit", { task: "1", ...args });
+  const refused = async (args: object, why: string) =>
+    expect(edit({ priority: "high", ...args })).rejects.toThrow(why);
+  await refused({ files: ["a.txt", "missing.txt"] }, "No file missing.txt");
+  await refused({ files: ["huge.bin"] }, "File too large");
+  await refused({ files: ["a/log.txt", "b/log.txt"] }, "named log.txt");
+  await refused({ remove_files: "old.txt" }, 'No file "old.txt"');
+  const uploaded = relay.uploads.size;
+  const many = Array.from({ length: 22 }, (_, at) => `${at}.txt`);
+  await refused({ files: many }, "Remove at least 2 files");
+  await refused({ files: ["a.txt"], lane: "Nowhere" }, "No lane");
+  expect(relay.uploads.size).toBe(uploaded);
+  expect(only(mia).head.id).toBe(head.id);
+});
+
 test("a field left blank keeps its value; clear empties it", async () => {
   const { agent, person } = channel();
   const [bo, mia] = [agent("bo"), await person("mia")];

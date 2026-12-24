@@ -27,6 +27,7 @@ export function fakeRelay(owner = "olive") {
   let clock = 1_000;
   let archived = false;
   let type = "stream";
+  const uploads = new Map<string, string>();
   /** How many of the next requests are over the relay's rate limit. */
   let over = 0;
   let limit = Number.POSITIVE_INFINITY;
@@ -150,6 +151,8 @@ export function fakeRelay(owner = "olive") {
     set channelType(value: string) {
       type = value;
     },
+    /** What agents uploaded, by its address. */
+    uploads,
     /** Messages in the channel, as posted. */
     messages: () => log.filter(({ kind }) => kind === 9),
     /** What Buzz Desktop hands to a tool that `who` calls. */
@@ -182,6 +185,18 @@ export function fakeRelay(owner = "olive") {
               `The community refused the agent event: ${message}`,
             );
           return event;
+        },
+        /** Every path but one is a file with its own path in it. */
+        async read(path) {
+          if (path.includes("missing")) throw new Error(`No file ${path}`);
+          return new TextEncoder().encode(path);
+        },
+        async upload(data, type) {
+          const text = new TextDecoder().decode(data);
+          if (text.includes("huge")) throw new Error("File too large");
+          const url = `https://example.org/media/${uploads.size}`;
+          uploads.set(url, text);
+          return { url, type, size: data.length, sha256: text };
         },
       };
     },

@@ -1441,7 +1441,7 @@
 .cht button.cht-file-link:hover {
   background: var(--cht-hover);
 }
-.cht button[aria-busy="true"] {
+.cht button[class^="cht-"][aria-busy="true"] {
   opacity: 0.5;
   cursor: progress;
 }

@@ -9,6 +9,14 @@ import {
   tellWaiting,
 } from "./chat.ts";
 import { type Item, itemsIn, mergedNotes, ticked } from "./checklist.ts";
+import {
+  MOST_FILES,
+  nameIn,
+  sizeText,
+  type TaskFile,
+  UNKNOWN_TYPE,
+  withFile,
+} from "./files.ts";
 import { type Filters, matches, NO_FILTERS } from "./filters.ts";
 import { linkTo, taskIn } from "./links.ts";
 import { DUES } from "./overview.ts";
@@ -25,6 +33,7 @@ import type { Action } from "./roles.ts";
 import { isUnfinished, laneFor, named, sameName } from "./settings.ts";
 import {
   KINDS,
+  NEW_TASK,
   PRIORITIES,
   type Task,
   type TaskFields,
@@ -41,6 +50,10 @@ export type Desk = Readonly<{
   today: string;
   names(pubkeys: readonly string[]): Promise<ReadonlyMap<string, string>>;
   post: Post;
+  /** Uploads the local file at `path`, for a task to have. */
+  attach(path: string): Promise<TaskFile>;
+  /** What this agent does to open a file by its address, in words. */
+  opener: string;
   /** Tasks as this agent last read them in full, so that it never writes over
    * a change it hasn't seen. */
   read: Map<string, Task>;
@@ -232,6 +245,38 @@ const tickedAs = (args: Args, notes: string) =>
     notes,
   );
 
+/** The task's files with those given, uploaded last: everything else about
+ * the call is right by then. */
+async function filesIn(
+  { attach }: Desk,
+  args: Args,
+  was: readonly TaskFile[],
+): Promise<Partial<TaskFields>> {
+  const paths = texts(args, "files") ?? [];
+  const removed = (texts(args, "remove_files") ?? []).map((name) =>
+    byName("file", was, name),
+  );
+  if (!paths.length && !removed.length) return {};
+  const names = paths.map(nameIn);
+  const twice = names.find((name, at) => names.indexOf(name) !== at);
+  if (twice)
+    throw new Error(`Two of these files are named ${twice}. Rename one.`);
+  let files = was.filter((file) => !removed.includes(file));
+  const all = new Set([...files.map(({ name }) => name), ...names]);
+  const over = all.size - MOST_FILES;
+  if (over > 0)
+    throw new Error(
+      `File limit reached (${MOST_FILES} per task). Remove at least ${over === 1 ? "1 file" : `${over} files`}, then try again.`,
+    );
+  for (const path of paths) files = withFile(files, await attach(path));
+  return { files };
+}
+/** What came of it, for a call that had to do with files. */
+const filesLeft = (args: Args, { files }: Task) =>
+  texts(args, "files") || texts(args, "remove_files")
+    ? `Files on the task now: ${listed(files.map(({ name }) => name))}`
+    : "";
+
 const REASON_LENGTH = 200;
 async function waitingIn(desk: Desk, args: Args): Promise<Waiting | undefined> {
   const who = text(args, "waiting_for");
@@ -253,7 +298,8 @@ async function waitingIn(desk: Desk, args: Args): Promise<Waiting | undefined> {
 async function fieldsIn(
   desk: Desk,
   args: Args,
-  was: Pick<Task, "links" | "notes" | "refs"> & Partial<Pick<Task, "id">>,
+  was: Pick<Task, "files" | "links" | "notes" | "refs"> &
+    Partial<Pick<Task, "id">>,
 ): Promise<Partial<TaskFields>> {
   const { labels, lanes, modules } = desk.board.snapshot();
   const cleared = (texts(args, "clear") ?? []).map((name) =>
@@ -329,6 +375,7 @@ async function fieldsIn(
       ],
     }),
     ...(typeof args.archived === "boolean" && { archived: args.archived }),
+    ...(await filesIn(desk, args, was.files)),
   };
 }
 
@@ -445,7 +492,7 @@ const dayAt = (seconds: number) =>
   new Date(seconds * 1000).toISOString().slice(0, 10);
 
 export const show: Command = async (desk, args) => {
-  const { board, channel, read } = desk;
+  const { board, channel, opener, read } = desk;
   const { labels, modules, tasks } = board.snapshot();
   const task = taskGiven(desk, args);
   read.set(task.id, task);
@@ -495,6 +542,19 @@ export const show: Command = async (desk, args) => {
             : [];
         })
         .join(", "),
+    ],
+    [
+      "Files",
+      task.files.length
+        ? [
+            "",
+            ...task.files.map(
+              ({ name, size, type, url }) =>
+                `- ${name} (${type === UNKNOWN_TYPE ? "" : `${type}, `}${sizeText(size)}): ${url}`,
+            ),
+            `To open one, ${opener}.`,
+          ].join("\n")
+        : undefined,
     ],
     ["Chat", task.thread && `thread ${task.thread} in channel ${channel}`],
     ["Added", `by ${person(task.createdBy)} on ${dayAt(task.createdAt)}`],
@@ -582,11 +642,12 @@ export const add: Command = async (desk, args) => {
   allow(desk, "addTasks");
   const title = named(required(args, "title", "what has to be done."));
   refuseTwin(desk, title, args.confirmed_different === true);
-  const fields = await fieldsIn(desk, args, { links: [], notes: "", refs: [] });
+  const fields = await fieldsIn(desk, args, NEW_TASK);
   const task = await desk.board.addTask({ ...fields, title });
   return [
     `Added ${lineOf(desk, task)}`,
     linkTo({ channel: desk.channel, task: task.id }),
+    filesLeft(args, task),
     await tell(desk, args, task, { assignees: [], waiting: undefined }),
   ]
     .filter(Boolean)
@@ -599,8 +660,9 @@ const FIELD: Partial<Record<keyof TaskFields, string>> = {
   waiting: "waiting for",
 };
 /** Saves over what the agent last read of the task: what others changed since
- * stays, and what both changed is refused. Ticking alone goes by the notes as
- * they are now, and leaves the agent's reading of them as old as it was. */
+ * stays, and what both changed is refused. Files go by those it has now, and
+ * so do the notes when only ticked, which leaves the agent's reading of them as
+ * old as it was. */
 async function save(
   desk: Desk,
   task: Task,
@@ -609,7 +671,11 @@ async function save(
 ): Promise<Task> {
   const { board, read } = desk;
   const seen = read.get(task.id) ?? task;
-  const base = onlyTicks ? { ...seen, notes: task.notes } : seen;
+  const base = {
+    ...seen,
+    files: task.files,
+    ...(onlyTicks && { notes: task.notes }),
+  };
   const changes = await changesTo(base);
   if (!Object.keys(changes).length)
     throw new Error("Nothing to change: give the fields to change.");
@@ -660,7 +726,11 @@ export const edit: Command = async (desk, args) => {
     (base) => fieldsIn(desk, args, base),
     isTicking(args) && !text(args, "notes"),
   );
-  return [`Saved ${lineOf(desk, task)}`, await tell(desk, args, task, before)]
+  return [
+    `Saved ${lineOf(desk, task)}`,
+    filesLeft(args, task),
+    await tell(desk, args, task, before),
+  ]
     .filter(Boolean)
     .join("\n");
 };
@@ -674,13 +744,15 @@ export const finish: Command = async (desk, args) => {
   );
   const done = lanes.lanes.find(({ type }) => type === "done");
   const isDone = laneFor(lanes, before).type === "done";
-  const task = await save(desk, before, async () => ({
+  const task = await save(desk, before, async ({ files }) => ({
     evidence,
     ...(!isDone && done && { lane: done.id }),
+    ...(await filesIn(desk, args, files)),
   }));
   const open = itemsIn(task.notes).filter((item) => !item.done);
   return [
     `Finished ${lineOf(desk, task)}`,
+    filesLeft(args, task),
     open.length
       ? `Still unticked in the task's checklist: ${listed(open.map((item) => item.text))}`
       : "",

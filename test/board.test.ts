@@ -165,6 +165,12 @@ describe("tasks", () => {
     const { task: edited } = await max.editTask(task, { priority: "high" });
     const both = [file("max.txt"), file("mia.txt")];
     expect(edited.files).toEqual(both);
+    const newer = (hash: string) => ({ ...file("max.txt"), hash });
+    await max.editTask(edited, { files: [newer("2"), file("mia.txt")] });
+    const last = await mia.editTask(edited, {
+      files: [file("mia.txt"), newer("3")],
+    });
+    expect(last.task.files).toEqual([file("mia.txt"), newer("3")]);
     expect(edited.head.tags.filter(([name]) => name === "imeta")).toHaveLength(
       2,
     );

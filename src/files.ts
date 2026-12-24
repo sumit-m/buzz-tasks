@@ -62,6 +62,22 @@ export function fileTag(file: TaskFile, before?: RelayEvent): string[] {
   ];
 }
 
+/** What the relay calls any file it doesn't know. */
+export const UNKNOWN_TYPE = "application/octet-stream";
+const STARTS = [
+  ["image/png", /^\x89PNG/],
+  ["image/jpeg", /^\xff\xd8\xff/],
+  ["image/gif", /^GIF8/],
+  ["image/webp", /^RIFF.{4}WEBP/s],
+  ["video/mp4", /^.{4}ftyp/s],
+] as const;
+/** What a file's first bytes say it is, of what the app shows. */
+export function typeOf(data: Uint8Array): string {
+  const start = String.fromCharCode(...data.subarray(0, 16));
+  const [type] = STARTS.find(([, begins]) => begins.test(start)) ?? [];
+  return type ?? UNKNOWN_TYPE;
+}
+
 /** `files` with `file` among them, in place of one of the same name. */
 export const withFile = (files: readonly TaskFile[], file: TaskFile) => [
   ...files.filter(({ name }) => name !== file.name),
@@ -77,6 +93,10 @@ export function fileName(name: string): string {
   while (new TextEncoder().encode(whole()).length > NAME_BYTES) stem.pop();
   return whole().trim() || "File";
 }
+
+/** The name of the file at `path`, on any system. */
+export const nameIn = (path: string) =>
+  fileName(path.split(/[\\/]/).pop() ?? "");
 
 export function sizeText(bytes: number): string {
   const units = ["B", "KB", "MB", "GB"];
