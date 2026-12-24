@@ -1210,7 +1210,7 @@ react = __toESM(react);
 		const saved = /* @__PURE__ */ new Map();
 		const heads = () => {
 			const found = new Map(views.flatMap((view) => view.snapshot().events).map((event) => [recordOf(event), event]));
-			for (const [id, event] of saved) if (found.get(id)?.id === tag(event, "prev")) {
+			for (const [id, { event, after }] of saved) if (after.has(found.get(id)?.id)) {
 				if (isDeletion(event)) found.delete(id);
 				else found.set(id, event);
 			} else saved.delete(id);
@@ -1398,7 +1398,14 @@ react = __toESM(react);
 			if (refusal === "unsent") throw new Error("Not saved. Check your connection and try again.");
 			if (refusal === "unknown" && (await readHead(recordOf(event)))?.id !== event.id) throw new Error("No answer from the server. Check whether it was saved.");
 			if (refusal && refusal !== "unknown") throw new Error(message ?? "The server refused this change.");
-			saved.set(recordOf(event), event);
+			const id = recordOf(event);
+			const prev = tag(event, "prev");
+			const last = saved.get(id);
+			const after = last?.event.id === prev ? last?.after : void 0;
+			saved.set(id, {
+				event,
+				after: /* @__PURE__ */ new Set([prev, ...after ?? []])
+			});
 			refresh();
 			return event;
 		}
@@ -2161,12 +2168,16 @@ react = __toESM(react);
 		if (board.can("editTasks")) await board.editTask(task, { thread });
 		return thread;
 	}
+	/** The task's chat, started when it has none, or one that was deleted. */
+	async function chatOf(board, channel, task, post) {
+		const { thread } = task;
+		return thread && await board.hasMessage(thread) ? thread : newChat(board, channel, task, post);
+	}
 	/** Tells people something in the task's chat, and gives the message's id. An
 	* agent answers where it was told, so never in the channel. */
 	async function tell$1(board, channel, task, people, message, post) {
-		const { thread } = task;
 		return post(message, {
-			root: thread && await board.hasMessage(thread) ? thread : await newChat(board, channel, task, post),
+			root: await chatOf(board, channel, task, post),
 			mentions: people.map(({ pubkey }) => pubkey)
 		});
 	}
@@ -2569,13 +2580,15 @@ react = __toESM(react);
 		const everyone = [...people, ...waits ? [toldOf(waits)] : []];
 		const told = [...new Set(everyone.map(({ handle }) => handle))].join(", ");
 		try {
-			if (people.length) await tellAssigned(board, channel, task, people, post);
+			const thread = await chatOf(board, channel, task, post);
+			const chatting = {
+				...task,
+				thread
+			};
+			if (people.length) await tellAssigned(board, channel, chatting, people, post);
 			if (waits) {
-				const now = board.snapshot().tasks.find(({ id }) => id === task.id);
-				await tellWaiting(board, channel, {
-					...task,
-					thread: now?.thread ?? task.thread
-				}, before.waiting, toldOf(waits), post);
+				const who = toldOf(waits);
+				await tellWaiting(board, channel, chatting, before.waiting, who, post);
 			}
 			return `Told ${told} in the task's chat.`;
 		} catch {
