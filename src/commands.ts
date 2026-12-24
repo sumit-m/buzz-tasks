@@ -1,7 +1,13 @@
 /** What an agent can do with a channel's tasks: words in, words out. Nothing
  * here knows what runs the agent or connects it to the relay. */
 import type { Board } from "./board.ts";
-import { concerned, type Post, tellAssigned, tellWaiting } from "./chat.ts";
+import {
+  chatOf,
+  concerned,
+  type Post,
+  tellAssigned,
+  tellWaiting,
+} from "./chat.ts";
 import { type Filters, matches, NO_FILTERS } from "./filters.ts";
 import { linkTo, taskIn } from "./links.ts";
 import { DUES } from "./overview.ts";
@@ -515,18 +521,14 @@ async function tell(
   const everyone = [...people, ...(waits ? [toldOf(waits)] : [])];
   const told = [...new Set(everyone.map(({ handle }) => handle))].join(", ");
   try {
-    // The first message may start the chat, which the second then finds.
-    if (people.length) await tellAssigned(board, channel, task, people, post);
+    // Started once for both messages, or each could start its own.
+    const thread = await chatOf(board, channel, task, post);
+    const chatting = { ...task, thread };
+    if (people.length)
+      await tellAssigned(board, channel, chatting, people, post);
     if (waits) {
-      const now = board.snapshot().tasks.find(({ id }) => id === task.id);
-      await tellWaiting(
-        board,
-        channel,
-        { ...task, thread: now?.thread ?? task.thread },
-        before.waiting,
-        toldOf(waits),
-        post,
-      );
+      const who = toldOf(waits);
+      await tellWaiting(board, channel, chatting, before.waiting, who, post);
     }
     return `Told ${told} in the task's chat.`;
   } catch {

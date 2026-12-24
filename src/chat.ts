@@ -31,6 +31,19 @@ export async function newChat(
   return thread;
 }
 
+/** The task's chat, started when it has none, or one that was deleted. */
+export async function chatOf(
+  board: Board,
+  channel: string,
+  task: Task,
+  post: Post,
+): Promise<string> {
+  const { thread } = task;
+  return thread && (await board.hasMessage(thread))
+    ? thread
+    : newChat(board, channel, task, post);
+}
+
 type Told = Readonly<{ pubkey: string; handle: string }>;
 
 /** Tells people something in the task's chat, and gives the message's id. An
@@ -43,13 +56,8 @@ export async function tell(
   message: string,
   post: Post,
 ): Promise<string> {
-  const { thread } = task;
-  const root =
-    thread && (await board.hasMessage(thread))
-      ? thread
-      : await newChat(board, channel, task, post);
   return post(message, {
-    root,
+    root: await chatOf(board, channel, task, post),
     mentions: people.map(({ pubkey }) => pubkey),
   });
 }

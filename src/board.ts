@@ -193,17 +193,21 @@ export function openBoard(
     }
   }
 
-  // Live sets, and this device's saves until the set has caught up with them.
+  // Live sets, and this device's saves until the set has caught up with them:
+  // while it still has one of the versions they came after.
   let views: LiveView[] = [];
-  const saved = new Map<string, RelayEvent>();
+  const saved = new Map<
+    string,
+    Readonly<{ event: RelayEvent; after: ReadonlySet<string | undefined> }>
+  >();
   const heads = () => {
     const found = new Map(
       views
         .flatMap((view) => view.snapshot().events)
         .map((event) => [recordOf(event), event]),
     );
-    for (const [id, event] of saved) {
-      if (found.get(id)?.id === tag(event, "prev")) {
+    for (const [id, { event, after }] of saved) {
+      if (after.has(found.get(id)?.id)) {
         if (isDeletion(event)) found.delete(id);
         else found.set(id, event);
       } else saved.delete(id);
@@ -432,7 +436,11 @@ export function openBoard(
       throw new Error("No answer from the server. Check whether it was saved.");
     if (refusal && refusal !== "unknown")
       throw new Error(message ?? "The server refused this change.");
-    saved.set(recordOf(event), event);
+    const id = recordOf(event);
+    const prev = tag(event, "prev");
+    const last = saved.get(id);
+    const after = last?.event.id === prev ? last?.after : undefined;
+    saved.set(id, { event, after: new Set([prev, ...(after ?? [])]) });
     void refresh();
     return event;
   }

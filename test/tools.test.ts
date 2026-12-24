@@ -231,6 +231,26 @@ test("every task is found, however many there are", async () => {
     expect(await bo("show", { task: `${number}` })).toContain(`Item ${number}`);
 });
 
+test("a task given away and waiting in one call has one chat", async () => {
+  const { agent, person, relay } = channel();
+  const [bo, mia] = [agent("bo"), await person("mia")];
+  await bo("add", { title: "Choose photos" });
+  await bo("edit", {
+    task: "1",
+    assigned_to: ["mia"],
+    waiting_for: "mia",
+    waiting_reason: "Which of the three?",
+  });
+  const [chat, ...told] = relay.messages();
+  expect(told.map(({ content }) => content)).toEqual([
+    expect.stringMatching(/^@Mia I assigned you #1/),
+    expect.stringMatching(/^@Mia #1 is waiting for you/),
+  ]);
+  for (const { tags } of told)
+    expect(tags).toContainEqual(["e", chat?.id, "", "reply"]);
+  await vi.waitFor(() => expect(only(mia).thread).toBe(chat?.id));
+});
+
 test("a call that is canceled stops waiting for the relay", async () => {
   const { person, relay } = channel();
   await (await person("mia")).addTask({ title: "Ship it" });
