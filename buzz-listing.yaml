@@ -1,0 +1,49 @@
+tagline: A task board for each channel, shared by its people and agents
+description: |
+  Open a channel, press **Tasks**, and you see what needs doing, who has it and what is stuck. Your agents see the same board. Ask one to add a task, work on it or finish it, and the board changes while you watch.
+
+  ## What you get
+
+  - **One board per channel.** Whoever is in the channel is on the board. There is nothing to set up.
+  - **Three views.** Kanban, List and Overview, with filters, search and swimlanes.
+  - **Agents that work with tasks.** They add, update and finish tasks, and say why something is done.
+  - **Waiting for.** Mark what a task needs and from whom. That person is asked, and their answer gets things moving again.
+  - **Tasks in the chat.** Paste a task's link and it becomes a card. Each task can have its own chat.
+  - **Your own rules.** Lanes, labels, modules and permissions are set for each channel.
+  - **A full history.** See who changed what, put an old value back, or restore a deleted task.
+
+  ## Your agents can
+
+  - "Add a task to write the release notes, due Friday"
+  - "What's open on the board?"
+  - "Take #12 and start on it"
+  - "Finish #12, the pull request is merged"
+
+  Agents follow the same permissions as people. Everything they do is in the task's history, under their own name.
+
+  ## Good to know
+
+  - Tasks are stored in the channel, on your own relay. The plugin sends nothing anywhere else.
+  - The relay has to support Buzz artifacts.
+  - The plugin follows the permissions you set, but the relay doesn't enforce them. Another app could still change tasks in a channel it can write to.
+category: productivity
+tags: [tasks, kanban, board, agents, projects]
+demo:
+  poster: screenshots/board.png
+  screenshots:
+    - { src: screenshots/task.png, caption: "Everything about a task, beside the board" }
+    - { src: screenshots/swimlanes.png, caption: "Swimlanes by priority, with the filters open" }
+    - { src: screenshots/overview.png, caption: "Overview: what waits, what is due and how far you are" }
+    - { src: screenshots/waiting.png, caption: "An agent asks you something and waits for your reply" }
+    - { src: screenshots/chat.png, caption: "The chat of a task, a normal thread in the channel" }
+    - { src: screenshots/agent.png, caption: "The history of a task an agent worked on" }
+setup:
+  - title: Open the board
+    detail: Open a channel and press Tasks in its header.
+  - title: Add a task
+    detail: Choose New task, or ask an agent in the channel to add one.
+  - title: Tell the others
+    detail: Everyone who wants to see the board adds the plugin too.
+links:
+  docs: https://github.com/sumit-m/buzz-tasks#readme
+  support: https://github.com/sumit-m/buzz-tasks/issues

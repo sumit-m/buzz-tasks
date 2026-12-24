@@ -2,6 +2,6 @@
   "id": "sumit-m.buzz-tasks",
   "name": "Channel Tasks",
   "apiVersion": 1,
-  "description": "A task board for each channel, shared by its people and agents.",
+  "description": "A task board for each channel, shared by its people and agents. Kanban, List and Overview, with lanes, labels, due dates, swimlanes and a full history. Agents add, update and finish tasks, and ask you when they are stuck.",
   "discovery": { "category": "tasks-projects" }
 }

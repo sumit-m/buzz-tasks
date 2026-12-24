@@ -40,7 +40,7 @@ jobs:
           # GitHub lets no workflow push workflow files.
           git rm -r --cached --quiet .github
           tree="$(git write-tree)"
-          if git diff --quiet "$last" "$tree" -- plugin.js manifest.json README.md screenshots LICENSE THIRD-PARTY-NOTICES.md; then
+          if git diff --quiet "$last" "$tree" -- plugin.js manifest.json buzz-listing.yaml icon.png icon.svg README.md screenshots LICENSE THIRD-PARTY-NOTICES.md; then
             echo "Nothing new for the people who use it."
             exit
           fi
