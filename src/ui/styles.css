@@ -1188,7 +1188,7 @@
   align-items: center;
   gap: 0.25rem;
   min-height: 3rem;
-  padding: 0 0.75rem 0 1.125rem;
+  padding: 0 0.75rem 0 0.5rem;
   container: cht-panel-head / inline-size;
 }
 /* Names say more than icons where both don't fit. */
@@ -1210,10 +1210,6 @@
   color: var(--text-metadata);
   font-size: 0.8125rem;
   font-weight: 500;
-}
-/* Its icon, without a fill around it, in line with the task below. */
-.cht .cht-tabs button.cht-back {
-  margin-left: -0.625rem;
 }
 .cht .cht-tabs button:hover {
   color: var(--text-standard);
