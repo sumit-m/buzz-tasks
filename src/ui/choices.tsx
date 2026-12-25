@@ -1,6 +1,7 @@
 /** What a task's fields can be set to, as the inside of a menu: the same in
  * the panel, a right click, New task and the filters. */
 import * as React from "react";
+import type { BoardState } from "../board.ts";
 import {
   addDays,
   addMonths,
@@ -194,7 +195,7 @@ export function PeopleChoices({
 /** Whoever was added is told in the channel once the menu closes, all in one
  * message, unless the box is ticked by then. */
 export function AssignChoices({ task }: { task: Task }) {
-  const { ui } = usePage();
+  const { state, ui } = usePage();
   const { edit, tell } = useChanges();
   const [quietly, setQuietly] = React.useState(false);
   const before = React.useRef(task.assignees);
@@ -217,14 +218,15 @@ export function AssignChoices({ task }: { task: Task }) {
       <div className="cht-box">
         <ui.Checkbox
           checked={quietly}
-          label={QUIETLY}
+          label={quietLabel(state)}
           onCheckedChange={setQuietly}
         />
       </div>
     </>
   );
 }
-export const QUIETLY = "Assign without notifying in channel";
+export const quietLabel = ({ solo }: BoardState) =>
+  `Assign without notifying in ${solo ? "chat" : "channel"}`;
 
 type Named = Label | Module;
 type NamedKind = "label" | "module";

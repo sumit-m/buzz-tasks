@@ -386,7 +386,7 @@ function PersonChoice({
 
 /** Whom, or what, the task waits for. */
 function WaitForm({ onClose, task }: { onClose(): void; task: Task }) {
-  const { ui, viewer } = usePage();
+  const { state, ui, viewer } = usePage();
   const { person } = useMembers();
   const { wait } = useChanges();
   const [who, setWho] = React.useState(task.waiting?.person);
@@ -461,7 +461,7 @@ function WaitForm({ onClose, task }: { onClose(): void; task: Task }) {
           ? "Pick the channel member it's waiting on. Leave empty if it's waiting on something outside the channel."
           : who === viewer
             ? "The task shows in red for you."
-            : `${person(who).name} is asked in the task's chat.`}
+            : `${person(who).name} is asked in the ${state.solo ? "" : "task's "}chat.`}
       </p>
     </form>
   );
@@ -1089,8 +1089,9 @@ export function TaskPanel({
   showNumber?: ShowNumber | undefined;
   task: Task;
 }) {
-  const { openTask } = usePage();
-  const tab = React.useSyncExternalStore(watchTab, () => current);
+  const { openTask, state } = usePage();
+  const chosen = React.useSyncExternalStore(watchTab, () => current);
+  const tab = state.solo && chosen === "Chat" ? "Details" : chosen;
   const close = () => openTask(undefined);
   return (
     <aside
@@ -1108,17 +1109,19 @@ export function TaskPanel({
               Tasks
             </button>
           )}
-          {TABS.map(({ icon, name }) => (
-            <button
-              aria-pressed={tab === name}
-              key={name}
-              onClick={() => showTab(name)}
-              type="button"
-            >
-              <Icon name={icon} />
-              {name}
-            </button>
-          ))}
+          {TABS.filter(({ name }) => name !== "Chat" || !state.solo).map(
+            ({ icon, name }) => (
+              <button
+                aria-pressed={tab === name}
+                key={name}
+                onClick={() => showTab(name)}
+                type="button"
+              >
+                <Icon name={icon} />
+                {name}
+              </button>
+            ),
+          )}
         </span>
         <span className="cht-space" />
         <Menu

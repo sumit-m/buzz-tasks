@@ -13,7 +13,7 @@ import type { Place } from "../links.ts";
 import { COLORS } from "../settings.ts";
 import type { Everywhere } from "./homes.ts";
 import type { HostUi } from "./host.ts";
-import { Icon, PriorityMark } from "./icons.tsx";
+import { Icon, type IconName, PriorityMark } from "./icons.tsx";
 import { Hint, messageOf, UNDO_MS } from "./page.tsx";
 import { Face } from "./parts.tsx";
 
@@ -37,6 +37,9 @@ export function useHomePage(): HomePage {
 /** Colours enough to tell channels apart; two of them share one only when
  * there are more. */
 const TINTS = COLORS.filter((color) => color !== "gray" && color !== "red");
+const iconOf = (channelType = "stream", visibility = "open"): IconName =>
+  channelType === "solo" ? "chat" : visibility === "private" ? "lock" : "hash";
+
 export function useChannels() {
   const { session, state } = useHomePage();
   const tints = React.useMemo(() => {
@@ -57,17 +60,18 @@ export function useChannels() {
     const about = session.channels.get?.(id);
     return {
       name: about?.name ?? (state.channels.get(id)?.name || "a channel"),
-      hidden: about?.visibility === "private",
+      icon: iconOf(about?.channelType, about?.visibility),
+      solo: about?.channelType === "solo",
       tint: tints.get(id) ?? "gray",
     };
   };
 }
 
 export function ChannelName({ id, size = 12 }: { id: string; size?: number }) {
-  const { hidden, name } = useChannels()(id);
+  const { icon, name } = useChannels()(id);
   return (
     <>
-      <Icon name={hidden ? "lock" : "hash"} size={size} />
+      <Icon name={icon} size={size} />
       <span className="cht-cut">{name}</span>
     </>
   );

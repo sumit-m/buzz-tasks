@@ -219,7 +219,7 @@ function Pages({ boards, useSplit }: { boards: Boards; useSplit: UseSplit }) {
         <ui.EmptyState
           description={
             board.can("addTasks")
-              ? "Add what needs doing. Everyone in the channel sees it."
+              ? `Add what needs doing. Everyone in the ${state.solo ? "chat" : "channel"} sees it.`
               : undefined
           }
           frame="none"

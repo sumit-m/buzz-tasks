@@ -623,16 +623,18 @@ async function tell(
   const everyone = [...people, ...(waits ? [toldOf(waits)] : [])];
   const told = [...new Set(everyone.map(({ handle }) => handle))].join(", ");
   try {
+    const { solo } = board.snapshot();
     // Started once for both messages, or each could start its own.
-    const thread = await chatOf(board, channel, task, post);
-    const chatting = { ...task, thread };
+    const chatting = solo
+      ? task
+      : { ...task, thread: await chatOf(board, channel, task, post) };
     if (people.length)
       await tellAssigned(board, channel, chatting, people, post);
     if (waits) {
       const who = toldOf(waits);
       await tellWaiting(board, channel, chatting, before.waiting, who, post);
     }
-    return `Told ${told} in the task's chat.`;
+    return `Told ${told} in ${solo ? "this chat" : "the task's chat"}.`;
   } catch {
     return `Saved, but the message to ${told} couldn't be sent.`;
   }

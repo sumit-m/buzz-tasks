@@ -87,11 +87,18 @@ export type BoardState = Readonly<{
   archived: boolean;
   /** False in direct messages, among others. */
   hasTasks: boolean;
+  /** A Solo chat. The app keeps those to one conversation: a thread in it
+   * can't be answered, so its tasks have no chats of their own. */
+  solo: boolean;
 }>;
 
-/** Whether channels of that type have tasks. */
+/** Whether channels of that type have tasks. "solo" is the app's word for a
+ * Solo chat, a "stream" to the relay. */
 export const hasTasks = (channelType: string | undefined) =>
-  channelType === "stream" || channelType === "forum";
+  ["stream", "forum", "solo"].includes(channelType ?? "");
+
+/** What the relay calls a channel that is a Solo chat, besides its type. */
+const SOLO = "buzz.solo";
 
 type ModuleFields = Partial<Omit<Module, "id">>;
 export type EditResult =
@@ -145,6 +152,7 @@ export function openBoard(
     role: undefined,
     archived: false,
     hasTasks: true,
+    solo: false,
   };
   const set = (change: Partial<BoardState>) => {
     if (closed.signal.aborted) return;
@@ -384,6 +392,9 @@ export function openBoard(
       role: roster.get(viewer),
       archived: !!about && tag(about, "archived") === "true",
       hasTasks: hasTasks((about && tag(about, "t")) ?? "stream"),
+      solo: !!about?.tags.some(
+        ([name, value]) => name === "t" && value === SOLO,
+      ),
     });
   }
   let retrying: ReturnType<typeof setTimeout> | undefined;

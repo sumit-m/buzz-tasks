@@ -37,6 +37,7 @@ export type HomeChannel = Readonly<{
   joined: boolean;
   lanes: Lanes;
   can(action: Action): boolean;
+  isAgent(pubkey: string): boolean;
 }>;
 export type HomeState = Readonly<{
   status: "loading" | "ready" | "error";
@@ -166,6 +167,7 @@ export function openHome(port: HomePort, startOfDay = midnight) {
             lanes: (laid && lanesOf(laid)) ?? DEFAULT_LANES,
             can: (action) =>
               !about?.archived && may(roster.get(viewer), action, permissions),
+            isAgent: (pubkey) => roster.get(pubkey) === "bot",
           },
         ];
       }),

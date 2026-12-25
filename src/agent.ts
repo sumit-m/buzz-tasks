@@ -209,7 +209,7 @@ export async function atBoard<T>(
           content,
           tags: [
             ["h", channel],
-            ...(to ? [["e", to.root, "", "reply"]] : []),
+            ...(to?.root ? [["e", to.root, "", "reply"]] : []),
             ...(to?.mentions ?? []).map((pubkey) => ["p", pubkey]),
           ],
         });

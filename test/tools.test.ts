@@ -356,6 +356,24 @@ test("a call that is canceled stops waiting for the relay", async () => {
   ).rejects.toThrow();
 }, 2_000);
 
+test("in a Solo chat they are told in the chat itself, which has no threads", async () => {
+  const { agent, person, relay } = channel();
+  relay.channelType = "solo";
+  const mia = await person("mia");
+  expect(
+    await agent("bo")("add", { title: "Ship it", assigned_to: ["mia"] }),
+  ).toContain("Told Mia in this chat.");
+  const [told, ...more] = relay.messages();
+  expect(more).toEqual([]);
+  expect(told?.content).toMatch(/^@Mia I assigned you #1: Ship it\n/);
+  expect(told?.tags).toEqual([
+    ["h", CHANNEL],
+    ["p", "mia"],
+  ]);
+  await vi.waitFor(() => expect(only(mia).title).toBe("Ship it"));
+  expect(only(mia).thread).toBeUndefined();
+});
+
 test("a task's link says which channel; direct messages have none", async () => {
   const { agent, person, relay } = channel();
   const mia = await person("mia");

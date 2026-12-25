@@ -13,7 +13,7 @@ import {
   ModuleChoices,
   PeopleChoices,
   PriorityChoices,
-  QUIETLY,
+  quietLabel,
 } from "./choices.tsx";
 import {
   Icon,
@@ -278,7 +278,7 @@ export function NewTask({
         {others ? (
           <ui.Checkbox
             checked={quietly}
-            label={QUIETLY}
+            label={quietLabel(state)}
             onCheckedChange={setQuietly}
           />
         ) : null}

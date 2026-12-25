@@ -11,6 +11,7 @@ import {
   tellWaiting,
 } from "../chat.ts";
 import { type Item, ticked } from "../checklist.ts";
+import { linkTo } from "../links.ts";
 import { laneFor } from "../settings.ts";
 import {
   PLUGIN_ID,
@@ -241,9 +242,9 @@ export function useChanges() {
         );
     });
   const post: Post = async (content, to) => {
-    const id = to
+    const id = to?.root
       ? session.messages?.reply(channel, to.root, content, to.mentions)
-      : session.messages?.send(channel, content);
+      : session.messages?.send(channel, content, to?.mentions);
     if (!id) throw new Error("The message couldn't be sent.");
     return id;
   };
@@ -291,7 +292,8 @@ export function useChanges() {
         channel,
         task,
         [asker],
-        `@${asker.handle} ${text}`,
+        // In a Solo chat nothing around it says which task it is about.
+        `@${asker.handle} ${text}${state.solo ? `\n${linkTo({ channel, task: task.id })}` : ""}`,
         post,
       );
       if (!(await board.messageArrives(sent)))
@@ -299,7 +301,11 @@ export function useChanges() {
       const over = { waiting: undefined };
       if (board.can("editTasks"))
         settle(await board.editTask(task, over), over);
-      ui.toast({ message: "Replied in the task's chat." });
+      ui.toast({
+        message: state.solo
+          ? "Replied in the chat."
+          : "Replied in the task's chat.",
+      });
     });
   /** Off the board and out of its panel, or back in its lane. */
   const archive = async (task: Task, archived: boolean) => {

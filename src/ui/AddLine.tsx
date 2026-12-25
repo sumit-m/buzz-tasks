@@ -12,7 +12,8 @@ import { Icon } from "./icons.tsx";
 import { onEscape } from "./page.tsx";
 import { Menu, MenuItem } from "./popover.tsx";
 
-/** The channels one may add to, by name, and the one last added to. */
+/** The channels one may add to, by name with Solo chats last, and the one last
+ * added to. */
 export function useTargets(): Readonly<{
   all: readonly string[];
   chosen: string | undefined;
@@ -23,7 +24,11 @@ export function useTargets(): Readonly<{
   const all = [...state.channels.values()]
     .filter(({ can, joined }) => joined && can("addTasks"))
     .map(({ id }) => id)
-    .sort((a, b) => about(a).name.localeCompare(about(b).name));
+    .sort(
+      (a, b) =>
+        Number(about(a).solo) - Number(about(b).solo) ||
+        about(a).name.localeCompare(about(b).name),
+    );
   const count = (channel: string) =>
     state.tasks.filter((one) => one.channel === channel).length;
   const busiest = [...all].sort((a, b) => count(b) - count(a))[0];

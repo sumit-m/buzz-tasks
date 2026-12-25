@@ -142,7 +142,14 @@ export function useEverywhere(
       ].sort(),
     [state.tasks],
   );
-  const person = usePeople(session, people);
+  const known = usePeople(session, people);
+  const person = (pubkey: string): Person => {
+    const found = known(pubkey);
+    const isAgent = [...state.channels.values()].some((channel) =>
+      channel.isAgent(pubkey),
+    );
+    return isAgent ? { ...found, agent: true } : found;
+  };
   if (!home) return error ? { error } : {};
   const owned = (pubkey: string) =>
     session.profiles.snapshot().get(pubkey)?.ownerPubkey === viewer;

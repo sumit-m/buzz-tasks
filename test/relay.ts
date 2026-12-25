@@ -86,7 +86,12 @@ export function fakeRelay(owner = "olive") {
           content: "",
           tags: [
             ["archived", String(archived)],
-            ["t", type],
+            ...(type === "solo"
+              ? [
+                  ["t", "stream"],
+                  ["t", "buzz.solo"],
+                ]
+              : [["t", type]]),
           ],
         },
       ];

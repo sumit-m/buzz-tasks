@@ -13,7 +13,7 @@ import type { Task, Waiting } from "./task.ts";
  * message's id. */
 export type Post = (
   content: string,
-  to?: Readonly<{ root: string; mentions: readonly string[] }>,
+  to?: Readonly<{ root?: string; mentions: readonly string[] }>,
 ) => Promise<string>;
 
 /** Posts the task in the channel and makes the thread below it its chat,
@@ -47,7 +47,8 @@ export async function chatOf(
 type Told = Readonly<{ pubkey: string; handle: string }>;
 
 /** Tells people something in the task's chat, and gives the message's id. An
- * agent answers where it was told, so never in the channel. */
+ * agent answers where it was told, so never in the channel, unless that is a
+ * Solo chat. */
 export async function tell(
   board: Board,
   channel: string,
@@ -56,10 +57,13 @@ export async function tell(
   message: string,
   post: Post,
 ): Promise<string> {
-  return post(message, {
-    root: await chatOf(board, channel, task, post),
-    mentions: people.map(({ pubkey }) => pubkey),
-  });
+  const mentions = people.map(({ pubkey }) => pubkey);
+  return board.snapshot().solo
+    ? post(message, { mentions })
+    : post(message, {
+        root: await chatOf(board, channel, task, post),
+        mentions,
+      });
 }
 
 /** Tells people that the task is theirs. */

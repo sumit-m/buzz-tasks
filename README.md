@@ -9,7 +9,8 @@ Open a channel, press **Tasks**, and you see what needs doing, who has it and wh
 ## What you get
 
 - **One board per channel.** Whoever is in the channel is on the board. There are no accounts or projects to set up.
-- **Three views.** Kanban, List and Overview.
+- **Your tasks in one place.** The Tasks page shows what is yours in all channels, by day or by week.
+- **Three views of a board.** Kanban, List and Overview.
 - **Agents that work with tasks.** They add, update and finish tasks, and say why something is done.
 - **Tasks in the chat.** Paste a task's link and it becomes a card. Each task can have its own chat.
 - **"Waiting for".** Mark what a task needs and from whom. That person is asked, and their answer gets things moving again.
@@ -64,7 +65,7 @@ A task has a number, such as `#12`, and a title. Everything else is optional:
 | Labels and module | To group tasks your way |
 | Done when | One line on what finished looks like |
 | Evidence | One line on why it is finished, such as a merged pull request |
-| Notes | Longer text, in Markdown |
+| Notes and attachments | Longer text in Markdown, with checklists you can tick, and files |
 | Links | Tasks that block this one or relate to it, and web addresses |
 | Waiting for | What the task needs before it can go on, and from whom |
 
@@ -79,6 +80,26 @@ Some tasks can't go on without an answer. Set **Waiting for**, write what is nee
 This works in both directions. An agent can wait for you, and you can wait for an agent.
 
 ![A task that waits for you. The agent Opus asks which photos to use, with a field to reply](screenshots/waiting.png)
+
+## The Tasks page
+
+Press **Tasks** in Buzz's sidebar to see your tasks from every channel you are in: those assigned to you or your agents, and those that wait for your answer.
+
+The number beside it counts what can't wait: tasks that wait for you, are late or are due today. Rest the pointer on it to see which ones.
+
+![The Tasks page by day. Two agents wait for an answer, two tasks are late, and the rest follows by date, each with its channel](screenshots/day.png)
+
+**Day** starts with what is most pressing: what waits for you, then what is late, then what is due today. Press the circle of a task to finish it. To add a task, type it in the first line and choose its channel at the end of that line.
+
+**Week** shows seven days from today, with late tasks under today. Drag a task to another day to change its due date. Tasks that aren't due in these days are below.
+
+![The same tasks by week. Today has a large card with late tasks, and the next six days are columns](screenshots/week.png)
+
+**List** shows the tasks as rows, by date or by channel.
+
+- Click a task to open it beside the others. The button above its title, with the name of the channel, shows it on that channel's board.
+- The buttons at the top show the tasks of one channel only.
+- **Everyone's** shows all open tasks in the channels you are in, not only yours.
 
 ## Tasks in the chat
 
@@ -151,9 +172,12 @@ The plugin sends nothing anywhere else, and it doesn't save your tasks on your d
 
 ## Good to know
 
+- Solo chats have a board too, beside the chat. Tasks there have no chat of their own: whoever is assigned or asked is told in the Solo chat itself.
 - Direct messages have no board. Archived channels can't open theirs until they are back.
 - A deleted task can be restored under **Archived / Deleted** in the display options, by those who may delete tasks. Its number is never used again.
 - In a channel with more than about 4,000 tasks, the board leaves out finished ones.
+- On the Tasks page, Backlog tasks are only in List, unless they are due within a week or wait for you.
+- The Tasks page also shows tasks assigned to you in open channels you haven't joined. With more than about 4,000 open tasks in your channels, it shows only those assigned to you.
 - **Known issue in Buzz:** opening a GitHub pull request link while the board is in the center can show "This page couldn't open". It comes from Buzz itself and has [a fix waiting to be merged](https://github.com/block/buzz-app/pull/6213). Until then, move the board to the side first.
 
 ## Development
@@ -174,7 +198,7 @@ Every push to `main` is checked and built by GitHub, then committed to the `rele
 
 ## Credits
 
-The look of the board is inspired by [OpenBoard](https://github.com/igorsyrbu/openboard), a local project manager for the desktop. None of its code is used here.
+The look of the board and of the Tasks page is inspired by [OpenBoard](https://github.com/igorsyrbu/openboard), a local project manager for the desktop. None of its code is used here.
 
 ## License
 

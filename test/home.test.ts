@@ -152,6 +152,7 @@ const NOW = 5_000;
 afterEach(() => vi.useRealTimers());
 async function setUp() {
   const relay = fakeRelay("me");
+  relay.setRole("opus", "bot");
   const port = relay.port("me");
   let channels = [CHANNEL];
   const listeners = new Set<() => void>();
@@ -259,6 +260,8 @@ test("shows every channel's unfinished tasks, and mine from elsewhere", async ()
   expect(channels.get(AWAY)).toMatchObject({ name: "bakery", joined: false });
   expect(channels.get(AWAY)?.can("editTasks")).toBe(false);
   expect(channels.get(CHANNEL)?.can("editTasks")).toBe(true);
+  expect(channels.get(CHANNEL)?.isAgent("opus")).toBe(true);
+  expect(channels.get(CHANNEL)?.isAgent("me")).toBe(false);
 
   // Finished: at once in today's, and still when it has left the live set.
   const bread = tasks.find(({ task }) => task.title === "Bread") as HomeTask;
