@@ -103,7 +103,9 @@ test("the day in a sentence", () => {
   );
   expect(say(now)).toBe("One task is due today.");
   expect(say(late)).toBe("One task is late.");
-  expect(say(one("x", "todo"))).toBe("Nothing has to be done today.");
+  expect(say(one("x", "todo"))).toBe(
+    "Nothing is late, due today or waiting for you.",
+  );
   expect(say()).toBe("You have no tasks right now.");
   expect(sinceLabel("2026-12-24", TODAY)).toBe("since yesterday");
   expect(sinceLabel("2026-12-22", TODAY)).toBe("since Tuesday");

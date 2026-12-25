@@ -168,8 +168,8 @@ function Pages({
                 ) : null}
                 {state.partial ? (
                   <p className="cht-banner">
-                    Your channels have too many tasks to show everyone's. These
-                    are assigned to you.
+                    Your channels have too many tasks to show them all, so you
+                    only see the ones assigned to you.
                   </p>
                 ) : null}
               </>
@@ -189,11 +189,15 @@ function Pages({
                       description={
                         everyone
                           ? undefined
-                          : "What is assigned to you or your agents, and what waits for your answer, shows here."
+                          : "Tasks show up here when they're assigned to you or your agents, or when they need your answer."
                       }
                       frame="none"
                       icon={<Icon name="board" size={24} />}
-                      title="No tasks"
+                      title={
+                        everyone
+                          ? "No open tasks in your channels"
+                          : "No tasks for you"
+                      }
                     />
                   ) : (
                     <HomeList />
@@ -593,7 +597,7 @@ function Few({
       }}
     >
       <Styled className="cht-hpreview">
-        {tasks.length ? null : <p>Nothing needs you today.</p>}
+        {tasks.length ? null : <p>Nothing needs your attention today.</p>}
         {(["waiting", "late", "today"] as const).map((name) => {
           const some = agenda[name].filter((one) => first.has(one));
           return some.length ? (

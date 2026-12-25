@@ -161,7 +161,7 @@ export function summaryOf(
   const last = parts.pop();
   if (!last)
     return agenda.doing.length || agenda.todo.length || agenda.week.length
-      ? "Nothing has to be done today."
+      ? "Nothing is late, due today or waiting for you."
       : "You have no tasks right now.";
   // On its own, "one is due today" needs saying what.
   const said =

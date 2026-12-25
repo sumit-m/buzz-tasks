@@ -268,7 +268,7 @@ function AddTask({
         matches(task, filters, words, { finished, today });
       if (!found(search ?? ""))
         ui.toast({
-          message: `#${task.number} added, but the ${found("") ? "search hides" : "filters hide"} it.`,
+          message: `#${task.number} was added, but ${found("") ? "it doesn't match your search" : "your filters hide it"}.`,
           action: {
             label: "Show all",
             onClick: () => setView({ filters: NO_FILTERS, search: undefined }),
