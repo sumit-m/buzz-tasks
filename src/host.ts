@@ -62,8 +62,47 @@ const reasonOf = (error: unknown) => {
   return typeof reason === "string" ? reason : error.message;
 };
 
+/** A set of records the app keeps current. */
+export function liveOf({ artifacts }: Session, filter: Filter): LiveView {
+  const view = artifacts.sync(filter);
+  return {
+    subscribe: view.subscribe,
+    dispose: view.dispose,
+    snapshot() {
+      const { status, events, error } = view.snapshot();
+      if (status === "loading") return { status, events };
+      // Reconnecting: what there was still shows.
+      if (status === "live" || status === "stale")
+        return { status: "live", events };
+      return {
+        status: "error",
+        events,
+        error:
+          status === "unsupported"
+            ? "This server doesn't support tasks."
+            : error,
+      };
+    },
+  };
+}
+
+/** Calls `listener` when members or settings of `channels` may have changed. */
+export const onChannels = (
+  { artifacts }: Session,
+  channels: readonly string[],
+  listener: () => void,
+) =>
+  artifacts.follow(
+    channels,
+    (events) => {
+      if (events.some(({ kind }) => kind === 39000 || kind === 39002))
+        listener();
+    },
+    listener,
+  );
+
 export function portOf(session: Session, channel: string): Port {
-  const { artifacts, relayAuthor: relay, viewer } = session;
+  const { relayAuthor: relay, viewer } = session;
   const { configArtifactWriter: writer, snapshotRead } = session;
   if (!viewer || !relay || !snapshotRead || !writer)
     throw new Error("Tasks aren't available in this community.");
@@ -71,28 +110,7 @@ export function portOf(session: Session, channel: string): Port {
     channel,
     viewer,
     relay,
-    live(filter): LiveView {
-      const view = artifacts.sync(filter);
-      return {
-        subscribe: view.subscribe,
-        dispose: view.dispose,
-        snapshot() {
-          const { status, events, error } = view.snapshot();
-          if (status === "loading") return { status, events };
-          // Reconnecting: what there was still shows.
-          if (status === "live" || status === "stale")
-            return { status: "live", events };
-          return {
-            status: "error",
-            events,
-            error:
-              status === "unsupported"
-                ? "This server doesn't support tasks."
-                : error,
-          };
-        },
-      };
-    },
+    live: (filter) => liveOf(session, filter),
     read: (filter, signal) => snapshotRead([filter], { signal }),
     async save(template, signal): Promise<SaveOutcome> {
       const event = await writer.sign(
@@ -119,14 +137,6 @@ export function portOf(session: Session, channel: string): Port {
         }
       }
     },
-    onChannelChange: (listener) =>
-      artifacts.follow(
-        [channel],
-        (events) => {
-          if (events.some(({ kind }) => kind === 39000 || kind === 39002))
-            listener();
-        },
-        listener,
-      ),
+    onChannelChange: (listener) => onChannels(session, [channel], listener),
   };
 }

@@ -5,4 +5,5 @@ export const inject = [
   "panels",
   "pages",
   "conversation",
+  "navigation",
 ] as const;

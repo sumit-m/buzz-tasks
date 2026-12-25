@@ -810,13 +810,18 @@ const timestamp = (at: number) =>
     timeStyle: "short",
   });
 
+/** Draws a task's number, for a panel that has more to say there. */
+type ShowNumber = (number: string) => React.ReactElement;
+
 function Details({
   filling,
   onFill,
+  showNumber = (number) => <span className="cht-id">{number}</span>,
   task,
 }: {
   filling: Form | undefined;
   onFill(form: Form | undefined): void;
+  showNumber: ShowNumber | undefined;
   task: Task;
 }) {
   const { session, state, today, ui } = usePage();
@@ -828,6 +833,7 @@ function Details({
   const lane = laneFor(state.lanes, task);
   const labels = state.labels.filter(({ id }) => task.labels.includes(id));
   const module = state.modules.find(({ id }) => id === task.module);
+  const number = task.number ? `#${task.number}` : "No number";
   const waitForm =
     may && filling === "waiting" ? (
       <Section
@@ -848,9 +854,7 @@ function Details({
     ) : null;
   return (
     <FileDrop className="cht-details" uploads={uploads}>
-      <span className="cht-id">
-        {task.number ? `#${task.number}` : "No number"}
-      </span>
+      {showNumber(number)}
       {may ? (
         <Text
           key={task.id}
@@ -1054,15 +1058,26 @@ const TABS = [
   { icon: "chat", name: "Chat" },
   { icon: "history", name: "History" },
 ] as const;
-export type Tab = (typeof TABS)[number]["name"];
+type Tab = (typeof TABS)[number]["name"];
+
+/** The one open stays open for every task, of any channel. */
+let current: Tab = "Details";
+const watching = new Set<() => void>();
+export function showTab(tab: Tab) {
+  current = tab;
+  for (const changed of watching) changed();
+}
+const watchTab = (changed: () => void) => {
+  watching.add(changed);
+  return () => void watching.delete(changed);
+};
 
 export function TaskPanel({
   filling,
   handle,
   onAsk,
   onFill,
-  onTab,
-  tab,
+  showNumber,
   task,
 }: {
   /** Its form that is open. */
@@ -1071,11 +1086,11 @@ export function TaskPanel({
   handle: React.ReactNode;
   onAsk: Ask;
   onFill(form: Form | undefined): void;
-  onTab(tab: Tab): void;
-  tab: Tab;
+  showNumber?: ShowNumber | undefined;
   task: Task;
 }) {
   const { openTask } = usePage();
+  const tab = React.useSyncExternalStore(watchTab, () => current);
   const close = () => openTask(undefined);
   return (
     <aside
@@ -1097,7 +1112,7 @@ export function TaskPanel({
             <button
               aria-pressed={tab === name}
               key={name}
-              onClick={() => onTab(name)}
+              onClick={() => showTab(name)}
               type="button"
             >
               <Icon name={icon} />
@@ -1127,7 +1142,12 @@ export function TaskPanel({
       </div>
       <div className="cht-panel-body">
         {tab === "Details" ? (
-          <Details filling={filling} onFill={onFill} task={task} />
+          <Details
+            filling={filling}
+            onFill={onFill}
+            showNumber={showNumber}
+            task={task}
+          />
         ) : tab === "Chat" ? (
           <Chat task={task} />
         ) : (

@@ -81,6 +81,8 @@ export type HostUi = Readonly<{
     actions: ReactNode;
     pending?: boolean;
   }>;
+  /** On newer hosts, as the app's own pages have in the sidebar. */
+  CountBadge?: ComponentType<{ count: number; label: string }>;
   EmptyState: ComponentType<{
     title: string;
     description?: ReactNode;
@@ -101,6 +103,8 @@ export type Profile = Readonly<{
   name: string;
   picture?: string;
   isAgent?: true;
+  /** An agent's owner. */
+  ownerPubkey?: string;
 }>;
 export type Channel = Readonly<{
   id: string;

@@ -2049,3 +2049,793 @@
 .cht .cht-filters[data-bare] :is(.cht-pill .cht-cut, .cht-clear-all) {
   display: none;
 }
+
+/* The page of the viewer's tasks of all channels. */
+.cht-home {
+  container: cht-home / inline-size;
+}
+.cht h1.cht-hhead {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.5rem;
+  height: 3.25rem;
+  margin: 0;
+  padding: 0 1.25rem;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.cht-hbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0 0.75rem 0.75rem;
+}
+.cht .cht-hwords {
+  flex: none;
+  margin-right: 0;
+}
+.cht .cht-hwords button {
+  width: auto;
+  padding: 0 0.625rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.cht-hchips {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+  margin-left: 0.375rem;
+  overflow: hidden;
+}
+.cht button.cht-hchip {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+  height: 2rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--cht-line);
+  border-radius: 1rem;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+.cht button.cht-hchip:hover {
+  background: var(--cht-hover);
+}
+.cht button.cht-hchip[aria-pressed="true"] {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--text-standard) 14%, transparent);
+  font-weight: 600;
+}
+.cht-hchip > span:not(.cht-cut) {
+  color: var(--text-metadata);
+  font-weight: 400;
+}
+.cht-hchip em {
+  color: var(--cht-red);
+  font-style: normal;
+}
+.cht-hview {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  container: cht-hview / inline-size;
+  overflow-y: auto;
+}
+.cht-hview[data-view="list"] {
+  overflow: hidden;
+}
+.cht-lane-name[data-tone="red"] > .cht-icon {
+  color: var(--cht-red);
+}
+.cht button.cht-hopen {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  border-radius: 0;
+  font-weight: 500;
+}
+.cht-hchannel {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+  color: var(--text-metadata);
+  font-size: 0.8125rem;
+}
+/* A task's circle. */
+.cht-ring,
+.cht button.cht-ring {
+  --tone: var(--text-subtle);
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  padding: 0;
+  border: 2px solid var(--tone);
+  border-radius: 50%;
+  color: transparent;
+}
+.cht .cht-ring[data-tone="waiting"],
+.cht .cht-ring[data-tone="late"] {
+  --tone: var(--cht-red);
+}
+.cht .cht-ring[data-tone="today"] {
+  --tone: var(--cht-accent);
+}
+.cht .cht-ring[data-tone="doing"] {
+  --tone: var(--cht-orange);
+}
+.cht button.cht-ring:hover {
+  background: color-mix(in srgb, var(--tone) 22%, transparent);
+  color: var(--tone);
+}
+.cht .cht-ring[data-tone="done"] {
+  border-color: var(--cht-accent);
+  background: var(--cht-accent);
+  color: #fff;
+}
+.cht .cht-ring > .cht-icon {
+  stroke-width: 3.5;
+}
+
+/* Day. */
+.cht-day {
+  width: 100%;
+  max-width: 61.25rem;
+  margin: 0 auto;
+  padding: 0.75rem 1.5rem 2rem;
+}
+.cht-day > header {
+  display: flex;
+  align-items: center;
+  gap: 2rem;
+  margin-bottom: 1.375rem;
+}
+.cht .cht-day > header > span {
+  font-size: 7.25rem;
+  font-weight: 200;
+  letter-spacing: -0.375rem;
+  line-height: 6.5rem;
+}
+.cht-day h2,
+.cht-week h2 {
+  margin: 0;
+  font-size: 1.625rem;
+  font-weight: 650;
+  line-height: 2rem;
+}
+.cht-day > header p {
+  max-width: 27.5rem;
+  margin: 0.25rem 0 0;
+  color: var(--text-metadata);
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
+}
+.cht-hgroup {
+  display: grid;
+  grid-template-columns: 8rem minmax(0, 1fr);
+  padding: 0.4375rem 0;
+  border-top: 1px solid var(--cht-line);
+}
+.cht .cht-hgroup > h3 {
+  margin: 0;
+  padding-top: 0.6875rem;
+  color: var(--text-metadata);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+}
+.cht .cht-hgroup > h3[data-tone="today"] {
+  color: var(--text-standard);
+}
+.cht-hrow {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.625rem;
+  padding: 0.1875rem 0.625rem;
+  border-radius: 0.5rem;
+  font-size: 0.9375rem;
+  cursor: pointer;
+}
+.cht-hrow:hover,
+.cht-hrow[data-selected] {
+  background: var(--cht-hover);
+}
+.cht-hwhat {
+  flex: 1;
+  min-width: 0;
+}
+.cht-hwhat > small {
+  display: block;
+  color: var(--text-metadata);
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+}
+.cht-hwhat > small[data-mine] {
+  color: var(--cht-red);
+}
+.cht-htitle {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+}
+.cht-hrow[data-done] .cht-hopen,
+.cht-task-row[data-done] .cht-hopen {
+  color: var(--text-metadata);
+}
+.cht-hrow[data-done] .cht-hopen {
+  text-decoration: line-through;
+}
+.cht-hwhen {
+  flex: none;
+  color: var(--text-metadata);
+  font-size: 0.875rem;
+}
+.cht-hwhen[data-late] {
+  color: var(--cht-red);
+}
+.cht-hon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--cht-blue);
+  font-size: 0.875rem;
+}
+.cht-hpill,
+.cht button.cht-hpill {
+  --tint: var(--cht-gray);
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3125rem;
+  width: 8rem;
+  height: 1.5rem;
+  padding: 0 0.625rem;
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--tint) 20%, transparent);
+  color: color-mix(in srgb, var(--tint) 45%, var(--text-standard));
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+.cht button.cht-hpill:hover {
+  background: color-mix(in srgb, var(--tint) 32%, transparent);
+}
+.cht-hadd {
+  cursor: default;
+}
+.cht-hadd:hover {
+  background: none;
+}
+.cht-hadd input {
+  flex: 1;
+  min-width: 0;
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+.cht-hadd input::placeholder {
+  color: var(--text-metadata);
+}
+.cht button.cht-hplus {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.25rem;
+  padding: 0;
+  color: var(--text-metadata);
+}
+.cht-hnone {
+  margin: 0;
+  padding: 0.6875rem 0.625rem;
+  color: var(--text-metadata);
+}
+
+/* Week. */
+.cht-week {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  padding: 0.75rem 1.25rem 1.5rem;
+}
+.cht-week > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  min-height: 2rem;
+  margin-bottom: 1rem;
+}
+.cht-hdates {
+  --tint: var(--cht-blue);
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--text-metadata);
+}
+.cht-hdates > b {
+  margin-left: 0.125rem;
+  padding: 0 0.5625rem;
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--tint) 18%, transparent);
+  color: var(--tint);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.375rem;
+}
+.cht-hdates > b[data-late] {
+  --tint: var(--cht-red);
+}
+.cht-hdays {
+  display: grid;
+  grid-template-columns: 2.35fr repeat(6, minmax(0, 1fr));
+  min-height: 26rem;
+}
+.cht-hday {
+  min-width: 0;
+  padding: 1.125rem 0.625rem 0.75rem 0.75rem;
+  border-left: 1px solid var(--cht-line);
+}
+.cht .cht-hday > h3 {
+  margin: 0;
+  font-weight: 400;
+}
+.cht-hday > h3 > b {
+  display: block;
+  font-size: 1.625rem;
+  font-weight: 300;
+  line-height: 2rem;
+}
+.cht .cht-hday > h3 > span {
+  color: var(--text-metadata);
+  font-size: 0.8125rem;
+}
+.cht-hday[data-empty] > h3 > b {
+  color: var(--text-metadata);
+}
+.cht-hday[data-over] {
+  background: color-mix(in srgb, var(--cht-accent) 14%, transparent);
+}
+.cht-hday[data-now] {
+  margin-right: 0.5rem;
+  padding: 1.125rem 1.25rem 1.25rem;
+  border: 0;
+  border-radius: 1.25rem;
+  background: linear-gradient(
+    165deg,
+    color-mix(in srgb, var(--cht-accent) 92%, white),
+    color-mix(in srgb, var(--cht-accent) 88%, black)
+  );
+  color: #fff;
+}
+.cht-hday[data-now] + .cht-hday {
+  border-left: 0;
+}
+.cht-hday[data-now][data-over] {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--cht-accent) 45%, transparent);
+}
+.cht-hday[data-now] > h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+}
+.cht-hday[data-now] > h3 > b {
+  color: inherit;
+  font-size: 3.25rem;
+  line-height: 3.375rem;
+}
+.cht-hday[data-now] > h3 > span {
+  color: inherit;
+  font-size: 1.125rem;
+  font-weight: 650;
+}
+.cht .cht-hday > p {
+  margin: 0.75rem 0 0;
+  opacity: 0.85;
+}
+.cht-hitem {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0.75rem -0.375rem 0;
+  padding: 0.25rem 0.375rem;
+  border-radius: 0.5rem;
+  line-height: 1.1875rem;
+  cursor: pointer;
+}
+.cht .cht-hitem > div {
+  min-width: 0;
+}
+.cht-hitem:hover,
+.cht-hitem[data-selected] {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.cht :is(.cht-hitem, .cht-hline)[data-dragged] {
+  opacity: 0.4;
+}
+.cht .cht-hitem button.cht-hopen {
+  font-weight: 600;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.cht-hitem small {
+  display: block;
+  margin-top: 0.125rem;
+  color: var(--text-metadata);
+  font-size: 0.78125rem;
+  line-height: 1.125rem;
+}
+/* The priority takes no width, in room kept for it, so that it never goes to a
+ * line of its own. */
+.cht .cht-hitem .cht-hopen:has(> .cht-mark) {
+  padding-right: 1.375rem;
+}
+.cht-hitem .cht-hopen > .cht-mark {
+  display: inline-flex;
+  margin: 0 -1.375rem 0 0.5rem;
+  vertical-align: -0.125rem;
+}
+.cht-hitem .cht-hpill {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  height: 1.25rem;
+  margin-top: 0.375rem;
+  padding: 0 0.5rem;
+  font-size: 0.75rem;
+}
+.cht-hday[data-now] .cht-hitem {
+  flex-direction: row;
+  gap: 0.625rem;
+  font-size: 0.9375rem;
+  line-height: 1.3125rem;
+}
+.cht-hday[data-now] .cht-hitem small {
+  color: inherit;
+  opacity: 0.88;
+}
+.cht-hday[data-now] .cht-hitem .cht-mark {
+  color: inherit;
+}
+.cht-hday[data-now] .cht-hpill {
+  background: color-mix(in srgb, var(--tint) 30%, rgb(0 0 0 / 38%));
+  color: inherit;
+}
+.cht .cht-hday[data-now] .cht-ring {
+  --tone: #fff;
+}
+.cht-hbelow {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 1.25rem 2rem;
+  margin-top: 1.5rem;
+}
+.cht .cht-hbelow h3 {
+  margin: 0 0 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+.cht-hline {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 2.125rem;
+  margin: 0 -0.375rem;
+  padding: 0 0.375rem;
+  border-radius: 0.5rem;
+  cursor: pointer;
+}
+.cht-hline:hover,
+.cht-hline[data-selected] {
+  background: var(--cht-hover);
+}
+.cht-hline > .cht-htitle {
+  flex: 1;
+  min-width: 0;
+}
+.cht .cht-hline > .cht-hpill {
+  width: auto;
+  max-width: 45%;
+}
+.cht-hlifted {
+  display: inline-block;
+  max-width: 16rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--cht-menu);
+  box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 35%);
+  font-weight: 600;
+  cursor: grabbing;
+}
+
+/* The list, whose rows are the channel's own List's. */
+.cht-task-row > .cht-hchannel {
+  flex: none;
+  width: 7rem;
+}
+/* A long question gives way to the title. */
+.cht-home .cht-task-row > .cht-title {
+  flex: 1 1 auto;
+}
+.cht-home .cht-task-row > .cht-waits-line {
+  flex-shrink: 1000;
+  min-width: 7rem;
+}
+.cht-task-row > .cht-faces:last-child {
+  flex: none;
+  justify-content: flex-end;
+  width: 2.75rem;
+}
+
+/* A task beside them: its channel and number, which open it there. */
+.cht button.cht-where {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 0.375rem;
+  max-width: 100%;
+  height: 1.625rem;
+  padding: 0 0.5rem;
+  border-radius: 0.5rem;
+  background: var(--surface-inset);
+  font-size: 0.8125rem;
+}
+.cht .cht-where > .cht-id {
+  flex: none;
+  font-size: inherit;
+}
+.cht button.cht-where:hover {
+  background: color-mix(in srgb, var(--text-standard) 6%, var(--surface-inset));
+}
+
+/* On hover over the sidebar's entry. */
+.cht-hpreview {
+  width: 23rem;
+  max-width: 100%;
+  padding: 0.25rem;
+}
+.cht.cht-hpreview > p {
+  margin: 0;
+  padding: 0.375rem 0.5rem;
+  color: var(--text-metadata);
+}
+.cht.cht-hpreview h3 {
+  margin: 0;
+  padding: 0.5rem 0.5rem 0.25rem;
+  color: var(--text-metadata);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.cht button.cht-hfew {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  height: 2rem;
+  padding: 0 0.5rem;
+  border-radius: 0.5rem;
+}
+.cht button.cht-hfew:hover {
+  background: var(--cht-hover);
+}
+.cht-hfew > .cht-cut {
+  flex: 1;
+}
+.cht-hfew > .cht-hchannel {
+  max-width: 9rem;
+}
+
+/* Over the headings' own colours above. */
+.cht h3[data-tone="red"] {
+  color: var(--cht-red);
+}
+
+@container cht-hview (max-width: 52rem) {
+  .cht-hon > span:last-child {
+    display: none;
+  }
+  .cht-hpill,
+  .cht button.cht-hpill {
+    width: auto;
+    max-width: 8rem;
+  }
+}
+/* In a day's narrow column the priority goes beside the circle. */
+@container cht-hview (min-width: 40rem) {
+  .cht-hitem {
+    position: relative;
+  }
+  .cht-hday:not([data-now]) .cht-hopen > .cht-mark {
+    position: absolute;
+    top: 0.4375rem;
+    left: 2.125rem;
+    margin: 0;
+  }
+  .cht .cht-hday:not([data-now]) .cht-hopen:has(> .cht-mark) {
+    padding-right: 0;
+  }
+}
+@container cht-hview (min-width: 40rem) and (max-width: 56rem) {
+  .cht-hdays {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-rows: auto minmax(12rem, 1fr);
+  }
+  .cht-hday[data-now] {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 1.5rem;
+    align-items: start;
+    margin: 0 0 0.75rem;
+  }
+  .cht .cht-hday[data-now] > :is(h3, p) {
+    grid-column: 1 / -1;
+  }
+}
+@container cht-hview (max-width: 40rem) {
+  .cht-day {
+    padding-inline: 1rem;
+  }
+  .cht-day > header {
+    gap: 1rem;
+  }
+  .cht .cht-day > header > span {
+    font-size: 4rem;
+    letter-spacing: -0.1875rem;
+    line-height: 4rem;
+  }
+  .cht-day h2,
+  .cht-week h2 {
+    font-size: 1.25rem;
+    line-height: 1.625rem;
+  }
+  .cht-hgroup {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cht .cht-hgroup > h3 {
+    padding-top: 0.375rem;
+  }
+  .cht-hrow {
+    gap: 0.5rem;
+    padding-inline: 0;
+  }
+  .cht-hrow > .cht-tile {
+    display: none;
+  }
+  .cht-hdays {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .cht-hday,
+  .cht-hday[data-now] + .cht-hday {
+    padding: 0.5rem 0 0.75rem;
+    border-top: 1px solid var(--cht-line);
+    border-left: 0;
+  }
+  .cht-hday[data-now] {
+    margin: 0 0 0.5rem;
+    padding: 0.75rem 1rem 1rem;
+    border-top: 0;
+  }
+  .cht-hday:not([data-now]) > h3 {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+  }
+  .cht-hday:not([data-now]) > h3 > b {
+    font-size: 1.125rem;
+    line-height: 1.5rem;
+  }
+  .cht-hitem {
+    flex-direction: row;
+  }
+  .cht-task-row > .cht-hchannel {
+    width: auto;
+    max-width: 6rem;
+  }
+}
+/* On a phone, what a row says about its task goes below the title. */
+@container cht-hview (max-width: 32rem) {
+  .cht-hrow:not(.cht-hadd) {
+    position: relative;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.625rem;
+    padding: 0.375rem 0 0.375rem 1.875rem;
+  }
+  .cht-hrow:not(.cht-hadd) > .cht-ring {
+    position: absolute;
+    top: 0.4375rem;
+    left: 0;
+  }
+  .cht-hrow > .cht-hwhat {
+    flex-basis: 100%;
+  }
+  .cht-hrow:not(.cht-hadd) > .cht-hpill {
+    order: -1;
+  }
+  .cht-hrow > .cht-hwhat {
+    order: -2;
+  }
+  .cht-hrow:not(.cht-hadd) > .cht-hpill {
+    height: 1.25rem;
+    padding: 0 0.5rem;
+    font-size: 0.75rem;
+  }
+  .cht-home .cht-task-row {
+    flex-wrap: wrap;
+    row-gap: 0.125rem;
+    padding-block: 0.375rem;
+  }
+  .cht-home .cht-task-row::before {
+    flex-basis: 100%;
+    order: 2;
+    content: "";
+  }
+  .cht-home .cht-task-row > .cht-id {
+    flex: none;
+  }
+  .cht-home .cht-task-row > .cht-title {
+    flex: 1 1 0;
+    min-width: 50%;
+  }
+  .cht-home .cht-task-row > .cht-faces {
+    order: 1;
+  }
+  .cht-home .cht-task-row > :is(.cht-hchannel, .cht-chips, .cht-waits-line) {
+    display: flex;
+    order: 3;
+  }
+  .cht-home .cht-task-row > .cht-hchannel {
+    max-width: 9rem;
+  }
+  .cht-home .cht-task-row .cht-chip {
+    display: inline-flex;
+  }
+  .cht-home .cht-task-row > .cht-waits-line {
+    flex: 1 1 0;
+    max-width: none;
+  }
+  .cht-home .cht-task-row > .cht-waits-line > .cht-cut {
+    position: static;
+    width: auto;
+    clip-path: none;
+  }
+}
+@container cht-home (max-width: 44rem) {
+  .cht-hbar {
+    flex-wrap: wrap;
+  }
+  .cht-hbar::after {
+    flex-basis: 100%;
+    order: 1;
+    content: "";
+  }
+  .cht-hbar > .cht-hwords:not(:first-child),
+  .cht-hbar > .cht-hchips {
+    order: 2;
+  }
+  .cht-hbar > .cht-hchips {
+    margin-left: 0;
+  }
+  .cht-hbar > .cht-hwords:last-of-type {
+    margin-left: auto;
+  }
+}

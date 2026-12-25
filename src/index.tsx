@@ -5,13 +5,16 @@ import * as React from "react";
 import { hasTasks } from "./board.ts";
 import { createBoards } from "./boards.ts";
 import { channelOfTab, PAGE, type Place, placeOf, tabOf } from "./links.ts";
+import { PLUGIN_ID } from "./task.ts";
 import { type Agents, addTools } from "./tools.ts";
+import { type Services, useConnection } from "./ui/ChannelPage.tsx";
 import { chatParts } from "./ui/cards.tsx";
+import { MyTasks, Pressing, Preview } from "./ui/Home.tsx";
+import { createHomes } from "./ui/homes.ts";
 import type { Conversation, HostUi, Relay, UseSplit } from "./ui/host.ts";
-import { Icon } from "./ui/icons.tsx";
-import { Styled } from "./ui/page.tsx";
+import { Icon, iconAddress } from "./ui/icons.tsx";
 import { useKeptPane } from "./ui/pane.ts";
-import { type Services, Tasks, useConnection } from "./ui/Tasks.tsx";
+import { Tasks } from "./ui/Tasks.tsx";
 
 type Launcher = Readonly<{
   context: Readonly<{ channelId: string }>;
@@ -43,6 +46,7 @@ type Context = Readonly<{
     useTabTitle?(label: string, icon?: React.ReactNode): void;
   }>;
   pages: Readonly<{ register(page: object): void }>;
+  navigation: Readonly<{ open(target: object): unknown }>;
   conversation: Conversation &
     Readonly<{
       registerMessage(renderer: object): void;
@@ -62,13 +66,30 @@ type Context = Readonly<{
 }>;
 
 export function apply(ctx: Context) {
-  const { conversation, pages, panels, relay } = ctx;
+  const { conversation, navigation, pages, panels, relay } = ctx;
   const ui = ctx.reflect.get("ui");
   if (!ui) throw new Error("Update Buzz to use Channel Tasks.");
   const boards = createBoards();
-  ctx.effect(() => () => boards.close());
+  const homes = createHomes(boards);
+  ctx.effect(() => () => {
+    homes.close();
+    boards.close();
+  });
   const services: Services = {
     boards,
+    homes,
+    openPage(place) {
+      if (place?.task) boards.show(place);
+      void navigation.open({
+        version: 1,
+        kind: "page",
+        pluginId: PLUGIN_ID,
+        pageId: PAGE,
+        ...(place
+          ? { route: { version: 1, params: { channel: place.channel } } }
+          : {}),
+      });
+    },
     follow(place: Required<Place>) {
       boards.show(place);
       const { channel } = place;
@@ -113,12 +134,18 @@ export function apply(ctx: Context) {
       return channel ? <Tasks channel={channel} services={services} /> : null;
     },
   });
-  // Where a link opens when no conversation is there to open it beside.
+  // The viewer's tasks of all channels, or one channel's: also where a link
+  // opens when no conversation is there to open it beside.
   pages.register({
     id: PAGE,
     title: "Tasks",
     layout: "workspace",
-    searchable: false,
+    icon: iconAddress("board"),
+    primary: true,
+    badge: () => <Pressing services={services} />,
+    preview: ({ close }: { close(): void }) => (
+      <Preview close={close} services={services} />
+    ),
     route: { version: 1, validate: (params: unknown) => !!placeOf(params) },
     component: function TasksPage({
       navigation,
@@ -134,9 +161,7 @@ export function apply(ctx: Context) {
       return place ? (
         <Tasks channel={place.channel} services={services} />
       ) : (
-        <Styled className="cht-root cht-center">
-          <p>Open a channel's tasks from its header.</p>
-        </Styled>
+        <MyTasks services={services} />
       );
     },
   });

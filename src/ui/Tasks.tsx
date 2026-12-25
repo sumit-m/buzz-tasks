@@ -1,101 +1,40 @@
 /** A channel's tasks, as its tab shows them. */
 import * as React from "react";
-import type { Board } from "../board.ts";
 import type { Boards } from "../boards.ts";
-import { dayOf } from "../dates.ts";
 import { type Filters, isFiltered, matches, NO_FILTERS } from "../filters.ts";
-import type { Place } from "../links.ts";
-import { blockedTasks } from "../relations.ts";
 import { isUnfinished, type LaneType, laneFor } from "../settings.ts";
 import { PLUGIN_ID, type Task, type TaskFields } from "../task.ts";
 import { type Column, Kanban, List } from "./Board.tsx";
+import {
+  ChannelPage,
+  Note,
+  type Services,
+  useBoard,
+  useConnection,
+} from "./ChannelPage.tsx";
 import {
   ArchivedTasks,
   DeleteTask,
   NewTask,
   PermissionsDialog,
 } from "./dialogs.tsx";
-import type {
-  Conversation,
-  HostUi,
-  PageSession,
-  Relay,
-  UseSplit,
-} from "./host.ts";
+import type { UseSplit } from "./host.ts";
 import { Icon } from "./icons.tsx";
 import { type LaneDialog, LaneDialogs } from "./Lanes.tsx";
 import { Overview, type Show } from "./Overview.tsx";
-import {
-  messageOf,
-  type Page,
-  PageProvider,
-  Styled,
-  UiContext,
-  usePage,
-  useWidth,
-} from "./page.tsx";
+import { Styled, usePage, useWidth } from "./page.tsx";
 import { ContextMenu } from "./popover.tsx";
 import { type Ask, type Form, TaskMenu } from "./TaskMenu.tsx";
-import { type Tab, TaskPanel } from "./TaskPanel.tsx";
+import { showTab, TaskPanel } from "./TaskPanel.tsx";
 import { Search, Toolbar } from "./Toolbar.tsx";
 import { DONE_DAYS, foldOf, useDisplay, useView } from "./view.ts";
-
-export type Services = Readonly<{
-  boards: Boards;
-  /** Opens a task beside the conversation in view; false when none is. */
-  follow(place: Required<Place>): boolean;
-  relay: Relay;
-  ui: HostUi;
-  useSplit: UseSplit;
-  conversation: Conversation;
-}>;
 
 /** Room for two lanes and a bit; below it Kanban shows as the list. */
 const KANBAN_WIDTH = 640;
 /** Room for a task next to the board; below it the task takes its place. */
-const BESIDE_WIDTH = 760;
-const PANEL_WIDTH = 360;
-const PANEL_MIN_WIDTH = 300;
-
-export function useConnection(relay: Relay): PageSession | undefined {
-  const { session, status } = React.useSyncExternalStore(
-    relay.subscribe,
-    relay.snapshot,
-  );
-  return status === "ready" ? session : undefined;
-}
-
-/** The channel's board while this is shown, or why there is none. */
-export function useBoard(
-  boards: Boards,
-  session: PageSession | undefined,
-  channel: string,
-): Readonly<{ board?: Board; error?: string }> {
-  const [found, setFound] = React.useState<{ board?: Board; error?: string }>(
-    {},
-  );
-  React.useEffect(() => {
-    if (!session) return;
-    try {
-      const { board, done } = boards.use(session, channel);
-      setFound({ board });
-      return done;
-    } catch (reason) {
-      setFound({ error: messageOf(reason) });
-    }
-  }, [boards, session, channel]);
-  return found;
-}
-
-const today = () => dayOf(new Date());
-function useToday(): string {
-  const [day, setDay] = React.useState(today);
-  React.useEffect(() => {
-    const timer = setInterval(() => setDay(today()), 60_000);
-    return () => clearInterval(timer);
-  }, []);
-  return day;
-}
+export const BESIDE_WIDTH = 760;
+export const PANEL_WIDTH = 360;
+export const PANEL_MIN_WIDTH = 300;
 
 export function Tasks({
   channel,
@@ -104,96 +43,20 @@ export function Tasks({
   channel: string;
   services: Services;
 }) {
-  const { boards, conversation, relay, ui, useSplit } = services;
+  const { boards, relay, useSplit } = services;
   const session = useConnection(relay);
   const { board, error } = useBoard(boards, session, channel);
   if (!session || !board) return <Note text={error ?? "Connecting…"} />;
   return (
-    <Opened
+    <ChannelPage
       board={board}
-      boards={boards}
       channel={channel}
       key={channel}
-      conversation={conversation}
+      services={services}
       session={session}
-      ui={ui}
-      useSplit={useSplit}
-    />
-  );
-}
-
-const Note = ({
-  children,
-  text,
-}: {
-  children?: React.ReactNode;
-  text: string;
-}) => (
-  <Styled className="cht-root cht-center">
-    <p>{text}</p>
-    {children}
-  </Styled>
-);
-
-function Opened({
-  board,
-  boards,
-  channel,
-  conversation,
-  session,
-  ui,
-  useSplit,
-}: {
-  board: Board;
-  boards: Boards;
-  channel: string;
-  conversation: Conversation;
-  session: PageSession;
-  ui: HostUi;
-  useSplit: UseSplit;
-}) {
-  const state = React.useSyncExternalStore(board.subscribe, board.snapshot);
-  const day = useToday();
-  const { lanes, tasks } = state;
-  const blocked = React.useMemo(
-    () => blockedTasks(tasks, lanes),
-    [tasks, lanes],
-  );
-  if (state.status === "error" && !state.tasks.length)
-    return (
-      <Note text={state.error ?? "Couldn't load tasks."}>
-        <ui.Button
-          onClick={() => void board.retry()}
-          size="sm"
-          variant="subtle"
-        >
-          Try again
-        </ui.Button>
-      </Note>
-    );
-  if (state.status === "loading") return <Note text="Loading tasks…" />;
-  const page: Page = {
-    ui,
-    conversation,
-    session,
-    channel,
-    viewer: session.viewer ?? "",
-    board,
-    state,
-    today: day,
-    blocked,
-    openTask: (task) => boards.show({ channel, task }),
-    closeTask: (task) => {
-      if (boards.openTask(channel) === task) boards.show({ channel });
-    },
-    hold: () => boards.use(session, channel).done,
-  };
-  return (
-    <UiContext.Provider value={ui}>
-      <PageProvider value={page}>
-        <Pages boards={boards} useSplit={useSplit} />
-      </PageProvider>
-    </UiContext.Provider>
+    >
+      <Pages boards={boards} useSplit={useSplit} />
+    </ChannelPage>
   );
 }
 
@@ -230,7 +93,6 @@ function Pages({ boards, useSplit }: { boards: Boards; useSplit: UseSplit }) {
   /** The task whose panel has a form open, and which. */
   const [filling, setFilling] = React.useState<{ id: string; what: Form }>();
   /** The panel's tab, kept from one task to the next. */
-  const [tab, setTab] = React.useState<Tab>("Details");
   /** The lane to bring into view once the tasks show. */
   const [sought, setSought] = React.useState<LaneType>();
   const [laneDialog, setLaneDialog] = React.useState<LaneDialog>();
@@ -296,7 +158,7 @@ function Pages({ boards, useSplit }: { boards: Boards; useSplit: UseSplit }) {
     if (what === "delete") return setDialog({ kind: what, task });
     openTask(task.id);
     setFilling({ id: task.id, what });
-    setTab("Details");
+    showTab("Details");
   };
   const close = () => setDialog(undefined);
   const nothing = columns.every(({ older, shown }) => !shown.length && !older);
@@ -419,8 +281,6 @@ function Pages({ boards, useSplit }: { boards: Boards; useSplit: UseSplit }) {
               filling={filling?.id === open.id ? filling.what : undefined}
               onAsk={onAsk}
               onFill={(what) => setFilling(what && { id: open.id, what })}
-              onTab={setTab}
-              tab={tab}
               task={open}
             />
           ) : null}

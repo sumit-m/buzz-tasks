@@ -7,10 +7,10 @@ import { messageTask, type Place, taskIn } from "../links.ts";
 import { laneFor } from "../settings.ts";
 import type { Task } from "../task.ts";
 import { TaskId } from "./Board.tsx";
+import { type Services, useBoard, useConnection } from "./ChannelPage.tsx";
 import { Icon, KindMark, LaneMark } from "./icons.tsx";
 import { type Person, Styled, UiContext, usePeople } from "./page.tsx";
 import { Face } from "./parts.tsx";
-import { type Services, useBoard, useConnection } from "./Tasks.tsx";
 
 type Found = Readonly<{
   task?: Task;

@@ -52,13 +52,16 @@ const pillFor = (value: string | undefined) =>
 
 export function NewTask({
   from,
+  into,
   onClose,
 }: {
   /** What the filters in use suggest. */
   from: Partial<TaskFields>;
+  /** Which channel it goes to, where that can be chosen. */
+  into?: React.ReactNode;
   onClose(): void;
 }) {
-  const { board, openTask, state, today, ui, viewer } = usePage();
+  const { board, channel, openTask, state, today, ui, viewer } = usePage();
   const { attempt, tell } = useChanges();
   const { person } = useMembers();
   const [task, setTask] = React.useState<TaskFields>({ ...NEW_TASK, ...from });
@@ -69,6 +72,17 @@ export function NewTask({
   const title = React.useRef<HTMLInputElement>(null);
   const set = (change: Partial<TaskFields>) =>
     setTask((now) => ({ ...now, ...change }));
+  // Lanes, labels, modules and people are the channel's own.
+  const chosenFor = React.useRef(channel);
+  if (chosenFor.current !== channel) {
+    chosenFor.current = channel;
+    set({
+      lane: undefined,
+      labels: [],
+      module: undefined,
+      assignees: task.assignees.filter((pubkey) => state.roster.has(pubkey)),
+    });
+  }
   const lane = laneFor(state.lanes, { lane: task.lane, status: "open" });
   const label = state.labels.find(({ id }) => id === task.labels[0]);
   const module = state.modules.find(({ id }) => id === task.module);
@@ -138,6 +152,7 @@ export function NewTask({
           placeholder="Notes"
           value={task.notes}
         />
+        {into ? <div className="cht-pills">{into}</div> : null}
         <div className="cht-pills">
           <Menu
             className={pillFor(lane.name)}
