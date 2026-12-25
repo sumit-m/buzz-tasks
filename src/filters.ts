@@ -1,7 +1,14 @@
 /** Which tasks show, and where a dropped one goes. */
+import { addDays } from "./dates.ts";
 import { between } from "./order.ts";
 import { type Due, isDue } from "./overview.ts";
-import type { Kind, Priority, Task } from "./task.ts";
+import {
+  type Kind,
+  NEW_TASK,
+  type Priority,
+  type Task,
+  type TaskFields,
+} from "./task.ts";
 
 export type Filters = Readonly<{
   /** Public keys; "" stands for nobody. */
@@ -22,6 +29,34 @@ export const NO_FILTERS: Filters = {
 };
 export const isFiltered = (filters: Filters) =>
   Object.values(filters).some((chosen) => chosen.length > 0);
+
+/** What a new task starts with to show under `filters`: its usual value where
+ * that will do, or the first one chosen. Nothing makes a new task overdue. */
+export function startsUnder(
+  filters: Filters,
+  viewer: string,
+  today: string,
+): Partial<TaskFields> {
+  const { assignees, dues, kinds, labels, modules, priorities } = filters;
+  const one = <T>(chosen: readonly T[], usual: T) =>
+    chosen.includes(usual) ? usual : (chosen[0] ?? usual);
+  const who = one(assignees, assignees.includes(viewer) ? viewer : "");
+  const due = dues.includes("none")
+    ? undefined
+    : dues.includes("today")
+      ? today
+      : dues.includes("week")
+        ? addDays(today, 7)
+        : undefined;
+  return {
+    kind: one(kinds, NEW_TASK.kind),
+    priority: one(priorities, NEW_TASK.priority),
+    module: modules[0],
+    labels: labels.slice(0, 1),
+    assignees: who ? [who] : [],
+    due,
+  };
+}
 
 export const toggled = <T>(values: readonly T[], value: T): T[] =>
   values.includes(value)

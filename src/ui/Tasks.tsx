@@ -1,9 +1,9 @@
 /** A channel's tasks, as its tab shows them. */
 import * as React from "react";
 import type { Boards } from "../boards.ts";
-import { type Filters, isFiltered, matches, NO_FILTERS } from "../filters.ts";
+import { isFiltered, matches, NO_FILTERS, startsUnder } from "../filters.ts";
 import { isUnfinished, type LaneType, laneFor } from "../settings.ts";
-import { PLUGIN_ID, type Task, type TaskFields } from "../task.ts";
+import { PLUGIN_ID, type Task } from "../task.ts";
 import { type Column, Kanban, List } from "./Board.tsx";
 import {
   ChannelPage,
@@ -64,19 +64,9 @@ type Dialog =
   | Readonly<{ kind: "archived" | "new" | "permissions" }>
   | Readonly<{ kind: "delete"; task: Task }>;
 
-/** A new task starts as what the person is looking at. */
-const suggested = (filters: Filters): Partial<TaskFields> =>
-  ({
-    ...(filters.kinds.length === 1 ? { kind: filters.kinds[0] } : {}),
-    ...(filters.priorities.length === 1
-      ? { priority: filters.priorities[0] }
-      : {}),
-    ...(filters.modules.length === 1 ? { module: filters.modules[0] } : {}),
-    labels: filters.labels,
-  }) as Partial<TaskFields>;
-
 function Pages({ boards, useSplit }: { boards: Boards; useSplit: UseSplit }) {
-  const { board, channel, openTask, session, state, today, ui } = usePage();
+  const { board, channel, openTask, session, state, today, ui, viewer } =
+    usePage();
   const [view, setView] = useView(channel);
   const [display, setDisplay] = useDisplay();
   const { overview } = display;
@@ -298,7 +288,11 @@ function Pages({ boards, useSplit }: { boards: Boards; useSplit: UseSplit }) {
       ) : null}
       {dialog?.kind === "new" ? (
         <NewTask
-          from={suggested(overview ? NO_FILTERS : view.filters)}
+          from={startsUnder(
+            overview ? NO_FILTERS : view.filters,
+            viewer,
+            today,
+          )}
           onClose={close}
         />
       ) : null}

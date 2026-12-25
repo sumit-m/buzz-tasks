@@ -9,8 +9,14 @@ import {
   useSensors,
 } from "@dnd-kit/core";
 import * as React from "react";
-import { orderAt, toggled } from "../filters.ts";
-import { type Lane, laneFor } from "../settings.ts";
+import {
+  matches,
+  NO_FILTERS,
+  orderAt,
+  startsUnder,
+  toggled,
+} from "../filters.ts";
+import { isUnfinished, type Lane, laneFor } from "../settings.ts";
 import { type Swimlane, type Swimlanes, swimlanesOf } from "../swimlanes.ts";
 import type { Priority, Task, TaskFields } from "../task.ts";
 import { type Point, useUnderPointer } from "./drag.ts";
@@ -38,7 +44,13 @@ import {
   Waits,
   WaitsLine,
 } from "./parts.tsx";
-import { type CardField, DONE_NAME, foldOf, useDisplay } from "./view.ts";
+import {
+  type CardField,
+  DONE_NAME,
+  foldOf,
+  useDisplay,
+  useView,
+} from "./view.ts";
 
 export type Column = Readonly<{
   lane: Lane;
@@ -233,15 +245,36 @@ function AddTask({
   onClose(): void;
   starts?: Partial<TaskFields> | undefined;
 }) {
-  const { board } = usePage();
-  const { attempt } = useChanges();
+  const { board, channel, today, ui, viewer } = usePage();
+  const { attempt, tell } = useChanges();
+  const [{ filters, search }, setView] = useView(channel);
   const [title, setTitle] = React.useState("");
   const add = async () => {
     if (!title.trim()) return onClose();
     setTitle("");
-    const added = await attempt(() =>
-      board.addTask({ ...starts, title, lane: lane.id }),
-    );
+    const finished = !isUnfinished(lane);
+    const { due, labels = [], ...shown } = startsUnder(filters, viewer, today);
+    const added = await attempt(async () => {
+      const task = await board.addTask({
+        ...shown,
+        due: finished ? undefined : due,
+        ...starts,
+        labels: [...new Set([...labels, ...(starts?.labels ?? [])])],
+        title,
+        lane: lane.id,
+      });
+      tell(task, task.assignees);
+      const found = (words: string) =>
+        matches(task, filters, words, { finished, today });
+      if (!found(search ?? ""))
+        ui.toast({
+          message: `#${task.number} added, but the ${found("") ? "search hides" : "filters hide"} it.`,
+          action: {
+            label: "Show all",
+            onClick: () => setView({ filters: NO_FILTERS, search: undefined }),
+          },
+        });
+    });
     if (!added) setTitle((typed) => typed || title);
   };
   return (

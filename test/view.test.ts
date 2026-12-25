@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { addDays, dayLabel, monthDays } from "../src/dates.ts";
-import { matches, NO_FILTERS, orderAt } from "../src/filters.ts";
+import { matches, NO_FILTERS, orderAt, startsUnder } from "../src/filters.ts";
 import { changesOf, type Names } from "../src/history.ts";
 import {
   assignedMessage,
@@ -51,6 +51,25 @@ describe("filters", () => {
     expect(show({ assignees: [""] })).toEqual([open]);
     expect(show({ assignees: ["", "me"] })).toEqual([mine, open]);
     expect(show({ assignees: ["me"], kinds: ["task"] })).toEqual([]);
+  });
+  test("a new task starts so that it shows, and as usual without filters", () => {
+    const added = (filters: object) =>
+      task(startsUnder({ ...NO_FILTERS, ...filters }, "me", "2026-12-31"));
+    expect(added({})).toEqual(task({}));
+    for (const filters of [
+      { assignees: ["opus", "me"], kinds: ["bug", "feature"] },
+      { assignees: ["opus"], priorities: ["urgent", "high"], dues: ["today"] },
+      { assignees: [""], labels: ["ui", "docs"], modules: ["app", "web"] },
+      { dues: ["overdue", "week"], priorities: ["low", "none"] },
+    ])
+      expect(
+        matches(added(filters), { ...NO_FILTERS, ...filters } as never, "", {
+          finished: false,
+          today: "2026-12-31",
+        }),
+      ).toBe(true);
+    expect(added({ assignees: ["opus", "me"] }).assignees).toEqual(["me"]);
+    expect(added({ priorities: ["low", "none"] }).priority).toBe("none");
   });
   test("a search finds numbers, titles and notes", () => {
     expect(show({}, "#7")).toEqual([open]);
