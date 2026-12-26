@@ -129,7 +129,9 @@ export function changeLanes(current: Lanes, change: LaneChange): Lanes {
   };
   const having = (lanes: readonly Lane[], moved = current.moved): Lanes => {
     if (!hasWhatItNeeds(lanes))
-      throw new Error("Keep one lane for finished tasks and one for others.");
+      throw new Error(
+        "Keep at least one lane for finished tasks and one for open tasks.",
+      );
     return { lanes, moved };
   };
   if ("add" in change)

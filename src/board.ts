@@ -444,7 +444,9 @@ export function openBoard(
       refusal === "unknown" &&
       (await readHead(recordOf(event)))?.id !== event.id
     )
-      throw new Error("No answer from the server. Check whether it was saved.");
+      throw new Error(
+        "The server didn't respond. Check whether your change was saved.",
+      );
     if (refusal && refusal !== "unknown")
       throw new Error(message ?? "The server refused this change.");
     const id = recordOf(event);
@@ -457,7 +459,7 @@ export function openBoard(
   }
 
   const current = async (id: string) => heads().get(id) ?? (await readHead(id));
-  const lost = () => new Error("Others keep changing this. Try again.");
+  const lost = () => new Error("Someone else is changing this too. Try again.");
 
   /** Changes the record `id`, again on each newer version until it's saved.
    * `next` makes the content from what is there now. */
@@ -651,7 +653,7 @@ export function openBoard(
     check("deleteTasks");
     const revisions = await readRevisions(id);
     const last = revisions.findLast((event) => !isDeletion(event));
-    if (!last) throw new Error("This task is no longer kept.");
+    if (!last) throw new Error("This task can no longer be restored.");
     await change(id, (head) =>
       head && isDeletion(head) ? restoration(head, last) : undefined,
     );

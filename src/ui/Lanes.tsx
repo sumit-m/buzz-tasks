@@ -204,7 +204,7 @@ function EditLane({ lane, onClose }: { lane?: Lane; onClose(): void }) {
           ))}
         </div>
         <p className="cht-hint">
-          Type sets the lane icon and whether tasks count as finished.
+          The type sets the lane's icon and whether its tasks count as finished.
         </p>
       </form>
     </ui.Dialog>

@@ -434,7 +434,7 @@ function Archived({ onClose }: { onClose(): void }) {
           ) : null}
         </div>
       ))}
-      {tasks.length ? null : <p className="cht-hint">Nothing archived.</p>}
+      {tasks.length ? null : <p className="cht-hint">No archived tasks.</p>}
       {state.partial ? (
         <p className="cht-hint">
           This channel has too many tasks to show finished ones here.
@@ -470,7 +470,7 @@ function Deleted() {
     ui.toast({ message: `#${number} restored.` });
   };
   if (!tasks) return <p className="cht-hint">{error ?? "Loading…"}</p>;
-  if (!tasks.length) return <p className="cht-hint">Nothing deleted.</p>;
+  if (!tasks.length) return <p className="cht-hint">No deleted tasks.</p>;
   return tasks.map(({ at, by, task }) => (
     <div className="cht-archived-task" key={task.id}>
       <div className="cht-deleted-task">

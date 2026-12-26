@@ -225,7 +225,7 @@ export function useChanges() {
     const { fields, task } = result;
     const what = fields.map((field) => FIELD_NAME[field] ?? field).join(", ");
     ui.toast({
-      message: `Someone else changed the ${what} of #${task.number} meanwhile.`,
+      message: `Someone else just changed the ${what} of #${task.number}.`,
       action: { label: "Use mine", onClick: () => void edit(task, changes) },
     });
   };

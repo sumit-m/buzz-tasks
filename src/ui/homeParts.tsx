@@ -104,7 +104,7 @@ export function useHomeChanges() {
     const result = await home.edit(one, change);
     if (result.status === "clash")
       throw new Error(
-        `Someone else changed #${one.task.number} meanwhile. Try again.`,
+        `Someone else just changed #${one.task.number}. Try again.`,
       );
     return { ...one, task: result.task };
   };

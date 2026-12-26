@@ -43,7 +43,7 @@ function useTask(
         ? "A task you can't see"
         : state.partial
           ? "A finished task"
-          : "A task that isn't there any more, or that you can't see",
+          : "This task was deleted, or you can't see it",
     person: (pubkey) => ({
       ...known(pubkey),
       ...(state?.roster.get(pubkey) === "bot" ? { agent: true } : {}),

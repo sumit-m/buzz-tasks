@@ -198,18 +198,18 @@ function Pages({ boards, useSplit }: { boards: Boards; useSplit: UseSplit }) {
       ) : null}
       {state.partial ? (
         <p className="cht-banner">
-          This channel has too many tasks to show all: finished ones are left
-          out.
+          This channel has too many tasks to show them all, so finished ones are
+          hidden.
         </p>
       ) : null}
       {nothing && narrowed && !kanban && !overview ? (
-        <p className="cht-banner">No task matches.</p>
+        <p className="cht-banner">No matching tasks.</p>
       ) : null}
       {!shown.length && (overview || !wide) ? (
         <ui.EmptyState
           description={
             board.can("addTasks")
-              ? `Add what needs doing. Everyone in the ${state.solo ? "chat" : "channel"} sees it.`
+              ? `Add what needs to be done. Everyone in the ${state.solo ? "chat" : "channel"} can see it.`
               : undefined
           }
           frame="none"

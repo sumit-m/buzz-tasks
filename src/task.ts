@@ -243,7 +243,9 @@ export function taskSnapshot(
     finishedAt: task.finishedAt,
   };
   if (bytes(block) > EXTENSION_BYTES)
-    throw new Error("This task has too much in it. Shorten its fields.");
+    throw new Error(
+      "This task is too large to save. Shorten its fields or remove some links.",
+    );
   const content: JsonObject = {
     ...was,
     version: TASK_VERSION,

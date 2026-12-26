@@ -276,8 +276,8 @@ function EditNamed({
         <p>
           Delete {item.name}?{" "}
           {uses
-            ? `${uses === 1 ? "1 task has" : `${uses} tasks have`} this ${kind}. ${uses === 1 ? "It stays" : "They stay"}, without it.`
-            : "No task has it."}
+            ? `${uses === 1 ? "1 task uses" : `${uses} tasks use`} this ${kind}. ${uses === 1 ? "The task stays" : "They stay"}, but without it.`
+            : "No task uses it."}
         </p>
         <ui.Button
           onClick={() => setDeleting(false)}

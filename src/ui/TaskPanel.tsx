@@ -461,7 +461,7 @@ function WaitForm({ onClose, task }: { onClose(): void; task: Task }) {
           ? "Pick the channel member it's waiting on. Leave empty if it's waiting on something outside the channel."
           : who === viewer
             ? "The task shows in red for you."
-            : `${person(who).name} is asked in the ${state.solo ? "" : "task's "}chat.`}
+            : `${person(who).name} will be asked in the ${state.solo ? "" : "task's "}chat.`}
       </p>
     </form>
   );
@@ -681,7 +681,7 @@ function AddLink({ onClose, task }: { onClose(): void; task: Task }) {
               <span className="cht-cut">{names.task(other.id)}</span>
             </button>
           ))}
-          {found.length ? null : <p className="cht-hint">No task matches.</p>}
+          {found.length ? null : <p className="cht-hint">No matching tasks.</p>}
         </div>
       )}
     </form>
@@ -765,7 +765,7 @@ function Links({
             </button>
           ) : (
             <span className="cht-none">
-              {state.partial ? "A task not shown" : "A deleted task"}
+              {state.partial ? "A finished task" : "A deleted task"}
             </span>
           ),
           () => {
