@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { type Board, openBoard } from "../src/board.ts";
 import { linkTo } from "../src/links.ts";
+import type { Task } from "../src/task.ts";
 import { TOOLS } from "../src/tools.ts";
 import { CHANNEL, fakeRelay } from "./relay.ts";
 
@@ -445,4 +446,104 @@ test("a start date is announced, and not after the due date", async () => {
     "Can't read the start date",
   );
   expect(await mia("list")).toContain("No tasks like that.");
+});
+
+test("an agent that starts a repeating task hears of the next one", async () => {
+  const { agent, person, relay } = channel();
+  const [bo, mia] = [agent("bo"), agent("mia")];
+  const board = await person("olive");
+  const numbered = async (number: number) => {
+    const at = () =>
+      board.snapshot().tasks.find((one) => one.number === number);
+    await vi.waitFor(() => expect(at()).toBeTruthy());
+    return at() as Task;
+  };
+  await mia("add", {
+    title: "Weekly report",
+    notes: "- [ ] Sales",
+    assigned_to: ["Bo", "Olive"],
+    repeat: "every day",
+    repeat_until: "2099-12-31",
+  });
+  expect(await bo("list")).toMatch(/#1 .*starts .*, repeats every day\)/);
+  expect(await bo("show", { task: "1" })).toContain(
+    "Repeats: every day, until 2099-12-31. The next one is added when this one starts.",
+  );
+  await bo("edit", { task: "1", notes: "- [ ] Sales this week" });
+  const started = await bo("edit", { task: "1", lane: "In progress" });
+  expect(started).toMatch(
+    /Added the next one: #2 \[To do\] Weekly report[\s\S]*Told Olive[\s\S]*#2 is assigned to you as well\. .* Before you go on with #1, set a timer/,
+  );
+  expect(relay.messages().at(-1)?.content).toMatch(
+    /^@Olive I assigned you #2: /,
+  );
+  // Asked again until it has a timer.
+  const ticked = { task: "1", tick: ["Sales this week"] };
+  expect(await bo("edit", ticked)).toContain("haven't set a timer for #2");
+  await bo("edit", { task: "2", scheduled: true });
+  expect(await bo("edit", { task: "1", priority: "low" })).not.toContain(
+    "timer",
+  );
+  expect((await numbered(2)).notes).toBe("- [ ] Sales");
+  // Once it has started, how it goes on is up to the next one.
+  const later = await mia("edit", {
+    task: "1",
+    repeat: "every month on 31",
+    notes: "- [x] Sales\n- [ ] Visitors",
+    later_too: true,
+  });
+  expect(later).toContain("#1 has already started");
+  expect(later).toContain("Changed in #2 too");
+  await vi.waitFor(async () =>
+    expect(await numbered(2)).toMatchObject({
+      notes: "- [ ] Sales\n- [ ] Visitors",
+      repeat: { unit: "month", day: 31, until: "2099-12-31" },
+      later: {},
+    }),
+  );
+  await mia("edit", { task: "2", repeat: "never" });
+  expect(await bo("finish", { task: "2", evidence: "Sent" })).not.toContain(
+    "Added the next one",
+  );
+});
+
+test("several started at once by two agents each get one next", async () => {
+  const { agent, person, relay } = channel();
+  relay.setRole("al", "bot");
+  const starters = [agent("bo"), agent("al")] as const;
+  for (const title of ["Backup", "Invoices", "Newsletter"])
+    await starters[0]("add", { title, repeat: "every day" });
+  await Promise.all(
+    starters.flatMap((starts) =>
+      ["1", "2", "3"].map((task) =>
+        starts("edit", { task, lane: "In progress" }),
+      ),
+    ),
+  );
+  const { tasks } = (await person("olive")).snapshot();
+  const after = ({ id }: Task) =>
+    tasks.filter(({ previous }) => previous === id).length;
+  expect(tasks.filter(({ previous }) => !previous).map(after)).toEqual([
+    1, 1, 1,
+  ]);
+  expect(tasks).toHaveLength(6);
+});
+
+test("a repeat that can't be is refused", async () => {
+  const { agent } = channel();
+  const mia = agent("mia");
+  const task = { title: "Send the invoices" };
+  await expect(mia("add", { ...task, repeat: "now and then" })).rejects.toThrow(
+    "Can't read the repeat",
+  );
+  await expect(
+    mia("add", { ...task, repeat: "daily", repeat_until: "2020-01-01" }),
+  ).rejects.toThrow("can't be before the first start date");
+  await mia("add", task);
+  await expect(
+    mia("edit", { task: "1", repeat_until: "2099-01-01" }),
+  ).rejects.toThrow("Give repeat too");
+  await expect(
+    mia("edit", { task: "1", notes: "Net", later_too: true }),
+  ).rejects.toThrow("there are no later ones");
 });

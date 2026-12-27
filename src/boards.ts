@@ -1,8 +1,10 @@
 /** One open board a channel, shared by its tab and the cards in chats, and
  * which task each channel's tab shows. */
 import { type Board, openBoard } from "./board.ts";
-import { portOf, type Session } from "./host.ts";
+import { portOf } from "./host.ts";
 import type { Place } from "./links.ts";
+import type { Task } from "./task.ts";
+import type { PageSession as Session } from "./ui/host.ts";
 
 /** Kept this long after its last use, as chats scroll and tabs switch. */
 const LINGER_MS = 30_000;
@@ -14,7 +16,15 @@ type Held = {
   closing?: ReturnType<typeof setTimeout>;
 };
 
-export function createBoards() {
+/** Tells people about the next one of a series that `board` added. */
+type Announce = (
+  session: Session,
+  board: Board,
+  channel: string,
+  task: Task,
+) => void;
+
+export function createBoards(announce: Announce) {
   const held = new Map<string, Held>();
   const drop = (channel: string) => {
     const entry = held.get(channel);
@@ -30,11 +40,11 @@ export function createBoards() {
       if (held.get(channel)?.session !== session) drop(channel);
       let entry = held.get(channel);
       if (!entry) {
-        entry = {
-          board: openBoard(portOf(session, channel)),
-          session,
-          uses: 0,
-        };
+        const board: Board = openBoard(portOf(session, channel), {
+          onNext: (task) => announce(session, board, channel, task),
+          tends: true,
+        });
+        entry = { board, session, uses: 0 };
         held.set(channel, entry);
       }
       const using = entry;

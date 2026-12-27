@@ -15,7 +15,7 @@ import type { Everywhere } from "./homes.ts";
 import type { HostUi } from "./host.ts";
 import { Icon, type IconName, PriorityMark } from "./icons.tsx";
 import { Hint, messageOf, UNDO_MS } from "./page.tsx";
-import { Face } from "./parts.tsx";
+import { Face, RepeatMark } from "./parts.tsx";
 
 export type HomePage = Everywhere &
   Readonly<{
@@ -298,6 +298,7 @@ export const TitleLine = ({ one }: { one: HomeTask }) => (
   <span className="cht-htitle">
     <OpenTitle one={one} />
     <Priority one={one} />
+    <RepeatMark task={one.task} />
   </span>
 );
 

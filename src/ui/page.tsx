@@ -6,7 +6,6 @@ import {
   askAgain,
   concerned,
   newChat,
-  type Post,
   startConcerns,
   tellAssigned,
   tell as tellInChat,
@@ -15,14 +14,22 @@ import {
 } from "../chat.ts";
 import { type Item, ticked } from "../checklist.ts";
 import { linkTo } from "../links.ts";
+import {
+  forNext,
+  newestOf,
+  type Repeating,
+  repeating,
+  repeatingFrom,
+} from "../repeat.ts";
 import { laneFor } from "../settings.ts";
-import { seconds } from "../start.ts";
+import { isUnstarted, seconds } from "../start.ts";
 import {
   PLUGIN_ID,
   type Task,
   type TaskFields,
   type Waiting,
 } from "../task.ts";
+import { postIn } from "./announce.ts";
 import type { Conversation, HostUi, PageSession } from "./host.ts";
 import css from "./styles.css";
 
@@ -211,13 +218,18 @@ const FIELD_NAME: Partial<Record<keyof TaskFields, string>> = {
   kind: "type",
   due: "due date",
   start: "start date",
+  repeat: "repeat",
   doneWhen: "“done when”",
   refs: "links",
   waiting: "“waiting for”",
 };
 
+/** Whether changes to a task of a series are for all later ones too. */
+export const ForAllContext = React.createContext(false);
+
 /** Runs changes, with a notice for what went wrong. */
 export function useChanges() {
+  const forAll = React.useContext(ForAllContext);
   const { board, channel, closeTask, session, state, ui, viewer } = usePage();
   const { person } = useMembers();
   const failed = (reason: unknown) => {
@@ -247,7 +259,26 @@ export function useChanges() {
     });
   };
   const edit = (task: Task, changes: Partial<TaskFields>): Promise<boolean> =>
-    attempt(async () => settle(await board.editTask(task, changes), changes));
+    attempt(async () => {
+      settle(await board.editTask(task, changes, forAll), changes);
+      if (forAll) await editNewest(task, changes);
+    });
+  /** The next one is a task of its own already once `task` has started. */
+  const editNewest = async (task: Task, changes: Partial<TaskFields>) => {
+    const newest = newestOf(task, state.tasks);
+    if (!newest || newest.id === task.id) return;
+    if (!isUnstarted(newest, state.lanes)) return;
+    const copied = forNext(changes, seconds());
+    if (!copied) return;
+    const { assignees } = copied;
+    const result = await board.editTask(newest, copied, true);
+    settle(result, copied);
+    if (result.status === "saved" && assignees)
+      void tell(
+        result.task,
+        assignees.filter((pubkey) => !newest.assignees.includes(pubkey)),
+      );
+  };
   /** On whatever the notes are by then, so there is nothing to settle. */
   const tick = (task: Task, item: Item): Promise<boolean> =>
     attempt(async () => {
@@ -258,13 +289,7 @@ export function useChanges() {
           "That item is gone: someone else changed the checklist in the meantime.",
         );
     });
-  const post: Post = async (content, to) => {
-    const id = to?.root
-      ? session.messages?.reply(channel, to.root, content, to.mentions)
-      : session.messages?.send(channel, content, to?.mentions);
-    if (!id) throw new Error("The message couldn't be sent.");
-    return id;
-  };
+  const post = postIn(session, channel);
   const startChat = (task: Task) =>
     attempt(() => newChat(board, channel, task, post));
   const others = (pubkeys: readonly string[]) =>
@@ -281,17 +306,18 @@ export function useChanges() {
   };
   const unsent = () =>
     failed(new Error("Saved, but the message couldn't be sent."));
-  /** Sets or clears when work should start, and tells the agents that have the
-   * task. False when it wasn't saved. */
+  /** Sets or clears when work should start, with what else goes along, and tells
+   * the agents that have the task. False when it wasn't saved. */
   const setStart = async (
     task: Task,
     start: number | undefined,
+    more: Partial<TaskFields> = {},
   ): Promise<boolean> => {
-    const changes = { start, asked: start && seconds() };
+    const changes = { ...more, start, asked: start && seconds() };
     let saved: Task | undefined;
     await attempt(async () => {
-      const result = await board.editTask(task, changes);
-      settle(result, changes, (theirs) => setStart(theirs, start));
+      const result = await board.editTask(task, changes, forAll);
+      settle(result, changes, (theirs) => setStart(theirs, start, more));
       if (result.status === "saved") saved = result.task;
     });
     if (!saved) return false;
@@ -301,6 +327,25 @@ export function useChanges() {
     if (agents.length)
       tellStart(board, channel, saved, task, agents, post).catch(unsent);
     return true;
+  };
+  /** Makes `task`, the newest of its series, come back by `rule`, or no more. */
+  const setRepeat = async (
+    task: Task,
+    rule: Repeating | undefined,
+  ): Promise<boolean> => {
+    // One that was deleted came after it: another may again.
+    const again = { next: undefined };
+    if (!rule) return edit(task, { repeat: undefined });
+    if (!isUnstarted(task, state.lanes))
+      return edit(task, {
+        ...again,
+        repeat: repeatingFrom(rule, task, seconds()),
+      });
+    const { due, repeat, start } = repeating(rule, task, seconds());
+    const changes = { ...again, repeat, ...(due !== task.due && { due }) };
+    return start === task.start
+      ? edit(task, changes)
+      : setStart(task, start, changes);
   };
   /** Asks its agents to start; without any, whoever presses it starts. */
   const startNow = (task: Task): Promise<boolean> => {
@@ -399,6 +444,7 @@ export function useChanges() {
     moveLane,
     remind,
     reply,
+    setRepeat,
     setStart,
     startChat,
     startNow,

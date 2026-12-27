@@ -195,7 +195,7 @@ async function setUp() {
             key === name.slice(1) && (values as string[]).includes(value ?? ""),
         ),
     );
-  const board = openBoard(port, () => NOW);
+  const board = openBoard(port, { now: () => NOW });
   const home = openHome(
     {
       viewer: "me",

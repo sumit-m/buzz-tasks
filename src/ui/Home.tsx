@@ -511,13 +511,7 @@ function NewHere({
     >
       <NewTask
         from={{ assignees: [viewer] }}
-        into={
-          <ChannelMenu
-            align="start"
-            className="cht-pill cht-named"
-            value={chosen}
-          />
-        }
+        into={<ChannelMenu className="cht-control" value={chosen} />}
         onClose={onClose}
       />
     </ChannelPage>

@@ -70,6 +70,12 @@ const fields = {
   start: text(
     "When work should start, and not before: 2026-12-31, which starts at 9:00, or with a time, 2026-12-31T14:00Z. Assigned agents are asked to set a timer.",
   ),
+  repeat: text(
+    'Makes the task repeat: "every wednesday", "every 2 weeks on mon, thu", "every month on 30" or "every month on the last day". Starting one adds the next by itself, so don\'t add those yourself. "never" stops it.',
+  ),
+  repeat_until: text(
+    'The last day one may start on, as 2026-12-31, or "never". Leave out to go on without end.',
+  ),
   labels: texts("Names of the channel's labels. Replaces those it has."),
   module: text("Its name."),
   assigned_to: texts(
@@ -185,6 +191,9 @@ export const OPERATIONS: readonly Operation[] = [
         items: choice(Object.keys(EMPTIED)),
         description: "Fields to empty.",
       },
+      later_too: yes(
+        'For a repeating task: make these changes in all later ones too, as when someone says "from now on". Otherwise only this one changes.',
+      ),
       scheduled: yes(
         "true once you've set a timer for the task's start date. Don't use waiting_reason for that.",
       ),

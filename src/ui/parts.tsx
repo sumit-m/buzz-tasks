@@ -1,10 +1,12 @@
 /** Small pieces several pages show. */
 import * as React from "react";
 import { itemsIn } from "../checklist.ts";
-import { dayLabel } from "../dates.ts";
+import { dayLabel, dayOf } from "../dates.ts";
+import { ruleText } from "../repeat.ts";
 import type { Label, Lanes } from "../settings.ts";
 import { isUnfinished, laneFor } from "../settings.ts";
 import {
+  type Deferred,
   isDeferred,
   type Look,
   lookOf,
@@ -106,25 +108,29 @@ const START_ICON: Record<Look, IconName> = {
   set: "clockCheck",
   unset: "clockAsk",
 };
-/** When an unstarted task starts, in color whether its agents have a timer. */
-export function StartChip({
-  lanes,
-  person,
-  task,
-  today,
-}: {
+type Starting = Readonly<{
   lanes: Lanes;
   person(pubkey: string): Person;
   task: Task;
   today: string;
-}) {
+}>;
+const hintOf = (task: Deferred, { person, today }: Starting) =>
+  startHint(
+    task,
+    (pubkey) => person(pubkey).agent,
+    (pubkey) => person(pubkey).name,
+    today,
+  );
+const lookFor = (task: Deferred, { person, today }: Starting) =>
+  lookOf(task, (pubkey) => person(pubkey).agent, today);
+
+/** When an unstarted task starts, in color whether its agents have a timer. */
+export function StartChip(props: Starting) {
+  const { lanes, task, today } = props;
   if (!isDeferred(task, lanes)) return null;
-  const isAgent = (pubkey: string) => person(pubkey).agent;
-  const look = lookOf(task, isAgent, today);
+  const look = lookFor(task, props);
   return (
-    <Hint
-      text={startHint(task, isAgent, (pubkey) => person(pubkey).name, today)}
-    >
+    <Hint text={hintOf(task, props)}>
       <span
         className="cht-chip"
         data-late={look === "missed" || undefined}
@@ -136,6 +142,47 @@ export function StartChip({
     </Hint>
   );
 }
+/** The same as a clock in a card's corner, which leaves its chip the day. */
+export function StartClock({ task }: { task: Task }) {
+  const { state, today } = usePage();
+  const { person } = useMembers();
+  if (!isDeferred(task, state.lanes)) return null;
+  const starting = { lanes: state.lanes, person, task, today };
+  const look = lookFor(task, starting);
+  const hint = hintOf(task, starting);
+  return (
+    <Hint text={hint}>
+      <span
+        aria-label={hint}
+        className="cht-start-clock"
+        data-start={look}
+        role="img"
+      >
+        <Icon name={START_ICON[look]} size={14} />
+      </span>
+    </Hint>
+  );
+}
+function StartDay({ task }: { task: Task }) {
+  const { state, today } = usePage();
+  if (!isDeferred(task, state.lanes)) return null;
+  const missed = dayOf(new Date(task.start * 1000)) < today;
+  return (
+    <span className="cht-chip" data-late={missed || undefined}>
+      {startText(task, today)}
+    </span>
+  );
+}
+
+/** That it comes back, for where no stack shows it. */
+export const RepeatMark = ({ task: { repeat } }: { task: Task }) =>
+  repeat ? (
+    <Hint text={`Repeats ${ruleText(repeat)}`}>
+      <span className="cht-repeats">
+        <Icon name="repeat" size={13} />
+      </span>
+    </Hint>
+  ) : null;
 
 /** Whether `task` can't go on without the viewer. */
 export function useWaitsForMe(): (task: Task) => boolean {
@@ -195,9 +242,12 @@ function useChecklist({ notes }: Task) {
 }
 
 export function Chips({
+  clock = false,
   hidden = [],
   task,
 }: {
+  /** Its start shows as a clock beside these. */
+  clock?: boolean;
   hidden?: readonly CardField[];
   task: Task;
 }) {
@@ -237,7 +287,8 @@ export function Chips({
           </span>
         </Hint>
       ) : null}
-      {starts ? (
+      {starts && clock ? <StartDay task={task} /> : null}
+      {starts && !clock ? (
         <StartChip
           lanes={state.lanes}
           person={person}

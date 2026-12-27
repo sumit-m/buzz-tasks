@@ -32,9 +32,25 @@ import {
   refOf,
   relationsOf,
 } from "./relations.ts";
+import {
+  forNext,
+  newestOf,
+  type Repeat,
+  type Rule,
+  repeating,
+  repeatingFrom,
+  ruleIn,
+  ruleText,
+} from "./repeat.ts";
 import type { Action } from "./roles.ts";
 import { isUnfinished, laneFor, named, sameName } from "./settings.ts";
-import { isUnstarted, scheduledBy, seconds, withoutTimer } from "./start.ts";
+import {
+  isStarted,
+  isUnstarted,
+  scheduledBy,
+  seconds,
+  withoutTimer,
+} from "./start.ts";
 import {
   KINDS,
   NEW_TASK,
@@ -61,6 +77,8 @@ export type Desk = Readonly<{
   /** Tasks as this agent last read them in full, so that it never writes over
    * a change it hasn't seen. */
   read: Map<string, Task>;
+  /** The next ones of series that this call has added. */
+  added: readonly Task[];
 }>;
 export type Args = Readonly<Record<string, unknown>>;
 type Command = (desk: Desk, args: Args) => Promise<string>;
@@ -318,6 +336,50 @@ async function waitingIn(desk: Desk, args: Args): Promise<Waiting | undefined> {
   return { person, reason: named(reason), by: desk.viewer };
 }
 
+const inEnglish = (rule: Rule) => ruleText(rule, "en-GB");
+
+/** What the call changes about how the task comes back. A first date that isn't
+ * one of the rule's moves to one. */
+function repeatIn(
+  { board }: Desk,
+  args: Args,
+  was: TaskFields,
+  now: Partial<TaskFields>,
+): Partial<TaskFields> {
+  const words = text(args, "repeat");
+  const end = text(args, "repeat_until");
+  if (!words && !end) return {};
+  if (words && sameName(words, "never")) return { repeat: undefined };
+  const { due, lane, start } = { ...was, ...now };
+  const today = dayOf(new Date((start ?? seconds()) * 1000));
+  const rule = words ? ruleIn(words, today) : was.repeat;
+  if (!rule)
+    throw new Error(
+      words
+        ? `Can't read the repeat "${words}". Write it as "every wednesday", "every 2 weeks on mon, thu", "every month on 30" or "every month on the last day". "never" stops it.`
+        : "This task doesn't repeat yet. Give repeat too.",
+    );
+  const until = !end
+    ? was.repeat?.until
+    : sameName(end, "never")
+      ? undefined
+      : dayIn(end);
+  const given = { ...rule, until, skip: was.repeat?.skip ?? [] };
+  // One that came after it was deleted: another may again.
+  const again = was.next && { next: undefined };
+  if (isStarted({ lane, status: "open" }, board.snapshot().lanes))
+    return {
+      ...again,
+      repeat: repeatingFrom(given, { due, start }, seconds()),
+    };
+  const first = repeating(given, { due, start }, seconds());
+  if (until && until < first.repeat.for)
+    throw new Error(
+      `repeat_until (${until}) can't be before the first start date (${first.repeat.for}).`,
+    );
+  return { ...again, ...first };
+}
+
 /** What the call changes about when the task starts, and who has a timer. */
 function startIn(
   { viewer }: Desk,
@@ -325,12 +387,7 @@ function startIn(
   was: TaskFields,
   now: Partial<TaskFields>,
 ): Partial<TaskFields> {
-  const given = text(args, "start");
-  const start = given
-    ? momentIn(given)
-    : "start" in now
-      ? now.start
-      : was.start;
+  const start = "start" in now ? now.start : was.start;
   const { assignees = was.assignees } = now;
   const due = "due" in now ? now.due : was.due;
   const marks = args.scheduled === true;
@@ -343,7 +400,8 @@ function startIn(
   }
   if (due && dayOf(new Date(start * 1000)) > due)
     throw new Error(`The start date can't be after the due date (${due}).`);
-  if (args.without_notifying === true && (given || now.assignees))
+  const moves = start !== was.start;
+  if (args.without_notifying === true && (moves || now.assignees))
     throw new Error(
       "Not saved: a task with a start date is always announced, so that its agents know to set a timer. Remove without_notifying and try again.",
     );
@@ -351,10 +409,8 @@ function startIn(
     throw new Error(
       "You can't mark this task as scheduled, as it isn't assigned to you.",
     );
-  const asks = start !== was.start || !!now.assignees;
   return {
-    ...(given && { start }),
-    ...(asks && { asked: seconds() }),
+    ...((moves || now.assignees) && { asked: seconds() }),
     ...(marks && {
       scheduled: scheduledBy({ ...was, assignees, start }, viewer),
     }),
@@ -380,6 +436,7 @@ async function fieldsIn(
   const kind = text(args, "type");
   const priority = text(args, "priority");
   const due = text(args, "due");
+  const start = text(args, "start");
   const labelNames = texts(args, "labels");
   const module = text(args, "module");
   const assigned = texts(args, "assigned_to");
@@ -410,6 +467,7 @@ async function fieldsIn(
     ...(kind && { kind: oneOf("type", KINDS, kind) }),
     ...(priority && { priority: oneOf("priority", PRIORITIES, priority) }),
     ...(due && { due: dayIn(due) }),
+    ...(start && { start: momentIn(start) }),
     ...(labelNames && {
       labels: labelNames.map((name) => byName("label", labels, name).id),
     }),
@@ -442,9 +500,10 @@ async function fieldsIn(
     }),
     ...(typeof args.archived === "boolean" && { archived: args.archived }),
   };
+  const dated = { ...changes, ...repeatIn(desk, args, was, changes) };
   return {
-    ...changes,
-    ...startIn(desk, args, was, changes),
+    ...dated,
+    ...startIn(desk, args, was, dated),
     ...(await filesIn(desk, args, was.files)),
   };
 }
@@ -480,6 +539,9 @@ function lineOf(
     task.due ? `due ${task.due}` : "",
     task.due && task.due < today && isUnfinished(lane) ? "overdue" : "",
     task.start && isUnstarted(task, lanes) ? startsOf(task.start, today) : "",
+    task.repeat && isUnstarted(task, lanes)
+      ? `repeats ${inEnglish(task.repeat)}`
+      : "",
     blockedTasks(tasks, lanes).has(task.id) ? "blocked" : "",
     task.waiting ? (person ? waitsFor(task.waiting, person) : "waiting") : "",
     task.archived ? "archived" : "",
@@ -566,6 +628,15 @@ const RELATED: Record<(typeof RELATIONS)[number], string> = {
   blocks: "Blocks",
   relates: "Related to",
 };
+function repeatsOf(repeat: Repeat): string {
+  const { skip, until } = repeat;
+  const rule = [
+    inEnglish(repeat),
+    ...(until ? [`until ${until}`] : []),
+    ...(skip.length ? [`but not on ${listed(skip)}`] : []),
+  ].join(", ");
+  return `${rule}. The next one is added when this one starts.`;
+}
 const dayAt = (seconds: number) =>
   new Date(seconds * 1000).toISOString().slice(0, 10);
 
@@ -588,7 +659,8 @@ export const show: Command = async (desk, args) => {
     all: readonly Readonly<{ id: string; name: string }>[],
   ) => all.find((one) => one.id === id)?.name;
   const relations = relationsOf(task, tasks);
-  const lines: [string, string | number | undefined][] = [
+  const next = tasks.find(({ previous }) => previous === task.id);
+  const lines: [string, string | number | false | undefined][] = [
     ["Assigned to", task.assignees.map(person).join(", ") || "nobody"],
     [
       "Waiting for",
@@ -600,6 +672,8 @@ export const show: Command = async (desk, args) => {
       task.start &&
         `${momentOf(task.start)}${task.start > seconds() ? `, in ${secondsTo(task.start)} seconds. Don't start before then.` : ""}`,
     ],
+    ["Repeats", task.repeat && !task.next && repeatsOf(task.repeat)],
+    ["Next one", next && lineOf(desk, next)],
     [
       "Timers set by",
       task.scheduled
@@ -756,6 +830,47 @@ function aboutTimer({ board, viewer }: Desk, args: Args, task: Task): string {
     : "";
 }
 
+/** Asks the agent for a timer for the next one of `task`, again with each call
+ * until it says it has one: without it the series would end there. */
+function aboutNextTimer(
+  { board, viewer }: Desk,
+  task: Task,
+  next: Task,
+  isNew: boolean,
+): string {
+  const { number, start = 0 } = next;
+  if (start <= seconds() || !isUnstarted(next, board.snapshot().lanes))
+    return "";
+  if (!withoutTimer(next, (pubkey) => pubkey === viewer).length) return "";
+  const when = `It starts on ${momentOf(start)}, in ${secondsTo(start)} seconds, and nobody starts it without a timer.`;
+  return isNew
+    ? `#${number} is assigned to you as well. ${when} Before you go on with #${task.number}, set a timer for that time and mark #${number} as scheduled.`
+    : `You haven't set a timer for #${number}, the next one, yet. ${when} Set one for that time now and mark #${number} as scheduled.`;
+}
+
+/** What there is to say about the next one of `task`: others are told in its
+ * chat when this call added it, the agent itself here. */
+async function nextUp(
+  desk: Desk,
+  task: Task,
+  before?: Task,
+): Promise<string[]> {
+  const isNext = ({ previous }: Task) => previous === task.id;
+  const added = desk.added.find(isNext);
+  if (added)
+    return [
+      `Added the next one: ${lineOf(desk, added)}`,
+      await tell(desk, {}, added, NEW_TASK),
+      aboutNextTimer(desk, task, added, true),
+    ];
+  if (task.next && !before?.next)
+    return [
+      "The next one couldn't be added yet. That happens by itself when someone opens the channel's tasks.",
+    ];
+  const next = desk.board.snapshot().tasks.find(isNext);
+  return next ? [aboutNextTimer(desk, task, next, false)] : [];
+}
+
 export const add: Command = async (desk, args) => {
   allow(desk, "addTasks");
   const title = named(required(args, "title", "what has to be done."));
@@ -768,6 +883,7 @@ export const add: Command = async (desk, args) => {
     filesLeft(args, task),
     await tell(desk, args, task, NEW_TASK),
     aboutTimer(desk, args, task),
+    ...(await nextUp(desk, task)),
   ]
     .filter(Boolean)
     .join("\n");
@@ -787,8 +903,8 @@ async function save(
   desk: Desk,
   task: Task,
   changesTo: (base: Task) => Promise<Partial<TaskFields>>,
-  onlyTicks = false,
-): Promise<Task> {
+  { forAll = false, onlyTicks = false } = {},
+): Promise<Readonly<{ task: Task; changes: Partial<TaskFields> }>> {
   const { board, read } = desk;
   const seen = read.get(task.id) ?? task;
   const base = {
@@ -799,7 +915,7 @@ async function save(
   const changes = await changesTo(base);
   if (!Object.keys(changes).length)
     throw new Error("Nothing to change: give the fields to change.");
-  const result = await board.editTask(base, changes);
+  const result = await board.editTask(base, changes, forAll);
   if (result.status === "saved") {
     const notes = onlyTicks
       ? mergedNotes(task.notes, changes.notes ?? "", seen.notes)
@@ -810,7 +926,7 @@ async function save(
         ...changes,
         ...(onlyTicks && { notes: notes ?? seen.notes }),
       });
-    return result.task;
+    return { task: result.task, changes };
   }
   const { fields, task: theirs } = result;
   read.set(task.id, {
@@ -839,20 +955,69 @@ async function save(
   );
 }
 
+/** Changes the next one too, which others may be given by that. */
+async function changeNext(
+  desk: Desk,
+  started: Task,
+  next: Task,
+  changes: Partial<TaskFields>,
+): Promise<string[]> {
+  const copied = forNext(changes, seconds());
+  if (!copied) return [];
+  const { task } = await save(desk, next, async () => copied, { forAll: true });
+  return [
+    `Changed in #${task.number} too, and with it in all later ones.`,
+    await tell(desk, {}, task, next),
+    aboutNextTimer(desk, started, task, false),
+  ];
+}
+
+const REPEATS = ["repeat", "repeat_until"] as const;
+
 export const edit: Command = async (desk, args) => {
   allow(desk, "editTasks");
+  const { lanes, tasks } = desk.board.snapshot();
   const before = taskGiven(desk, args);
-  const task = await save(
+  const newest = newestOf(before, tasks);
+  const next =
+    newest && newest !== before && isUnstarted(newest, lanes)
+      ? newest
+      : undefined;
+  if (next && REPEATS.some((name) => text(args, name))) {
+    const [repeat, repeat_until] = REPEATS.map((name) => args[name]);
+    const its = { repeat, repeat_until, task: String(next.number) };
+    const rest = { ...args, repeat: undefined, repeat_until: undefined };
+    const changed = await edit(desk, its);
+    const more = Object.entries(rest).some(
+      ([name, value]) =>
+        !["task", "channel"].includes(name) &&
+        (value === true || texts({ value }, "value")),
+    );
+    return [
+      `#${before.number} has already started, so its repeat was changed on the next one:`,
+      changed,
+      ...(more ? [await edit(desk, rest)] : []),
+    ].join("\n");
+  }
+  const forAll = args.later_too === true;
+  if (forAll && !next && !before.repeat && !text(args, "repeat"))
+    throw new Error(
+      "This task doesn't repeat, so there are no later ones. Leave out later_too.",
+    );
+  const { changes, task } = await save(
     desk,
     before,
     (base) => fieldsIn(desk, args, base),
-    isTicking(args) && !text(args, "notes"),
+    { forAll, onlyTicks: isTicking(args) && !text(args, "notes") },
   );
   return [
     `Saved ${lineOf(desk, task)}`,
     filesLeft(args, task),
     await tell(desk, args, task, before),
     aboutTimer(desk, args, task),
+    ...(forAll && next
+      ? await changeNext(desk, task, next, changes)
+      : await nextUp(desk, task, before)),
   ]
     .filter(Boolean)
     .join("\n");
@@ -867,7 +1032,7 @@ export const finish: Command = async (desk, args) => {
   );
   const done = lanes.lanes.find(({ type }) => type === "done");
   const isDone = laneFor(lanes, before).type === "done";
-  const task = await save(desk, before, async ({ files }) => ({
+  const { task } = await save(desk, before, async ({ files }) => ({
     evidence,
     ...(!isDone && done && { lane: done.id }),
     ...(await filesIn(desk, args, files)),
@@ -879,6 +1044,7 @@ export const finish: Command = async (desk, args) => {
     open.length
       ? `Still unticked in the task's checklist: ${listed(open.map((item) => item.text))}`
       : "",
+    ...(await nextUp(desk, task, before)),
   ]
     .filter(Boolean)
     .join("\n");

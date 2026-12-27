@@ -1,8 +1,9 @@
 /** A task's versions told as what changed from one to the next. */
 import { ticksBetween } from "./checklist.ts";
-import { pastMoment } from "./dates.ts";
+import { dateLabel, dayOf, pastMoment } from "./dates.ts";
 import { isSameFile, type TaskFile } from "./files.ts";
 import { addressOf, type Ref, type Relation } from "./relations.ts";
+import { type Repeat, ruleText } from "./repeat.ts";
 import type { Task, TaskFields, Waiting } from "./task.ts";
 
 /** Names for what a task only has ids of. */
@@ -98,6 +99,33 @@ function notesChanged(before: string, after: string): Change[] {
   });
 }
 
+/** How it repeats, told by the first that changed of the rule and its end. */
+function repeatChanged(
+  before: Repeat | undefined,
+  after: Repeat | undefined,
+): Change[] {
+  if (!after) return before ? [{ text: "Stopped it from repeating" }] : [];
+  const rule = ruleText(after);
+  const until = after.until && dateLabel(after.until, dayOf(new Date()));
+  const end = until ? `until ${until}` : "without an end date";
+  const dates = (some: readonly string[], others: readonly string[]) =>
+    some
+      .filter((date) => !others.includes(date))
+      .map((date) => dateLabel(date, dayOf(new Date())))
+      .join(", ");
+  if (!before || ruleText(before) !== rule)
+    return [{ text: `Repeats ${rule}${until ? `, ${end}` : ""}` }];
+  const [more, less] = [
+    dates(after.skip, before.skip),
+    dates(before.skip, after.skip),
+  ];
+  return [
+    ...(before.until === after.until ? [] : [{ text: `Repeats ${end}` }]),
+    ...(more ? [{ text: `Skips ${more}` }] : []),
+    ...(less ? [{ text: `No longer skips ${less}` }] : []),
+  ];
+}
+
 /** What `after` changed, without who; empty when only its place in the lane
  * did. */
 export function changesOf(
@@ -170,6 +198,7 @@ export function changesOf(
     ),
     ...set("due", "due date", before.due, after.due),
     ...set("start", "start date", startOf(before), startOf(after)),
+    ...repeatChanged(before.repeat, after.repeat),
     ...after.scheduled
       .filter(
         ({ by, for: at }) =>

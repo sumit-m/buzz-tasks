@@ -14,6 +14,13 @@ import {
   tag,
 } from "./record.ts";
 import { RELATIONS, type Ref, type Relation } from "./relations.ts";
+import {
+  COPIED,
+  type Later,
+  type Next,
+  type Repeat,
+  repeatOf,
+} from "./repeat.ts";
 import { named, type Status } from "./settings.ts";
 
 export const PLUGIN_ID = "sumit-m.buzz-tasks";
@@ -56,6 +63,13 @@ export type TaskFields = Readonly<{
   /** When its agents were last told of the start date. */
   asked: number | undefined;
   scheduled: readonly Timer[];
+  /** How it comes back, and which date of that this one is. */
+  repeat: Repeat | undefined;
+  later: Later;
+  /** The one after it, once this one has started. */
+  next: Next | undefined;
+  /** The one it came after. */
+  previous: string | undefined;
   labels: readonly string[];
   module: string | undefined;
   assignees: readonly string[];
@@ -100,6 +114,10 @@ export const NEW_TASK: TaskFields = {
   start: undefined,
   asked: undefined,
   scheduled: [],
+  repeat: undefined,
+  later: {},
+  next: undefined,
+  previous: undefined,
   labels: [],
   module: undefined,
   assignees: [],
@@ -116,6 +134,7 @@ export const NEW_TASK: TaskFields = {
 /** Tasks saved without a place in their lane go last, by number. */
 const unplaced = (number: unknown) =>
   `z${(Number(number) || 0).toString(36).padStart(5, "0")}`;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 const optional = (value: unknown) => text(value) || undefined;
 const time = (value: unknown) =>
@@ -147,6 +166,26 @@ function waitingIn(value: unknown): Waiting | undefined {
   return { person: optional(person), reason: text(reason), by: text(by) };
 }
 
+function nextIn(value: unknown): Next | undefined {
+  if (!isObject(value) || !Number.isInteger(value.number)) return undefined;
+  const day = text(value.for);
+  return DAY.test(day)
+    ? {
+        number: value.number as number,
+        for: day,
+        lane: optional(value.lane),
+        order: optional(value.order),
+      }
+    : undefined;
+}
+const laterIn = (value: unknown): Later =>
+  Object.fromEntries(
+    COPIED.flatMap((field) => {
+      const revision = isObject(value) && text(value[field]);
+      return revision ? [[field, revision]] : [];
+    }),
+  );
+
 /** The task in `event`, reading what it can: agents write these by hand. */
 export function taskOf(event: RelayEvent): Task | undefined {
   const content = contentOf(event);
@@ -169,7 +208,7 @@ export function taskOf(event: RelayEvent): Task | undefined {
     order: text(ours.order) || unplaced(ours.number),
     kind: oneOf(KINDS, ours.kind, "task"),
     priority: oneOf(PRIORITIES, ours.priority, "none"),
-    due: /^\d{4}-\d{2}-\d{2}$/.test(due) ? due : undefined,
+    due: DAY.test(due) ? due : undefined,
     start: time(ours.start),
     asked: time(ours.asked),
     scheduled: list(ours.scheduled).flatMap((timer) =>
@@ -177,6 +216,10 @@ export function taskOf(event: RelayEvent): Task | undefined {
         ? [{ by: text(timer.by), for: time(timer.for) as number }]
         : [],
     ),
+    repeat: isObject(ours.repeat) ? repeatOf(ours.repeat) : undefined,
+    later: laterIn(ours.later),
+    next: nextIn(ours.next),
+    previous: optional(ours.previous),
     labels: list(ours.labels).filter((id) => typeof id === "string"),
     module: optional(ours.module),
     assignees: people(content)
@@ -254,6 +297,10 @@ export function taskSnapshot(
     start: task.start,
     asked: task.asked,
     scheduled: task.scheduled.length ? task.scheduled : undefined,
+    repeat: task.repeat,
+    later: Object.keys(task.later).length ? task.later : undefined,
+    next: task.next,
+    previous: task.previous,
     labels: task.labels,
     module: task.module,
     doneWhen: task.doneWhen.trim() || undefined,

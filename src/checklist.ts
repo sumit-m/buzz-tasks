@@ -36,6 +36,10 @@ export function itemsIn(notes: string): Item[] {
 export const ticked = (notes: string, { at }: Item, done: boolean) =>
   notes.slice(0, at) + (done ? "x" : " ") + notes.slice(at + 1);
 
+/** As a list to go through from the start. */
+export const unticked = (notes: string) =>
+  itemsIn(notes).reduce((text, item) => ticked(text, item, false), notes);
+
 type Tick = Readonly<{
   text: string;
   /** Which it is of the items with the same text. */
@@ -50,9 +54,7 @@ export function ticksBetween(
   after: string,
 ): Tick[] | undefined {
   const [was, now] = [itemsIn(before), itemsIn(after)];
-  const unticked = (notes: string, items: readonly Item[]) =>
-    items.reduce((text, item) => ticked(text, item, false), notes);
-  if (unticked(before, was) !== unticked(after, now)) return undefined;
+  if (unticked(before) !== unticked(after)) return undefined;
   return now.flatMap(({ done, text }, index) =>
     done === was[index]?.done
       ? []

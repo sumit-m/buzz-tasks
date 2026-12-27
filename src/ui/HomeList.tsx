@@ -21,7 +21,7 @@ import {
   LaneMark,
   PriorityMark,
 } from "./icons.tsx";
-import { Face } from "./parts.tsx";
+import { Face, RepeatMark } from "./parts.tsx";
 
 const ICON: Partial<Record<GroupName, IconName>> = {
   waiting: "hourglass",
@@ -126,6 +126,7 @@ function Row({ one }: { one: HomeTask }) {
         <KindTile kind={kind} />
         {number ? `#${number}` : null}
         <PriorityMark priority={priority} size={12} />
+        <RepeatMark task={one.task} />
       </span>
       <span className="cht-title">
         <OpenTitle one={one} />

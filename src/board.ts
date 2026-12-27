@@ -15,6 +15,7 @@ import {
   revision,
   tag,
 } from "./record.ts";
+import { followerOf, laterOf, type Next, nextDate } from "./repeat.ts";
 import {
   ACTIONS,
   type Action,
@@ -50,6 +51,7 @@ import {
   sameName,
   withFields,
 } from "./settings.ts";
+import { isStarted } from "./start.ts";
 import {
   NEW_TASK,
   rebase,
@@ -129,10 +131,25 @@ const CHAT_KINDS = [9, 40002, 45001, 45003];
 const ARRIVAL_WAITS = [150, 300, 600, 1200, 2400, 4800];
 /** The most the app reads at once. */
 const READ_LIMIT = 500;
+/** How long whoever starts a repeating task has to add the next one. */
+const NEXT_S = 60;
+
+export type BoardOptions = Readonly<{
+  now?: () => number;
+  /** Told of each next one of a series that this board adds. */
+  onNext?: (task: Task) => void;
+  /** Also adds those that others should have: they closed Buzz too soon, or
+   * have a version without series. */
+  tends?: boolean;
+}>;
 
 export function openBoard(
   port: Port,
-  now = () => Math.floor(Date.now() / 1000),
+  {
+    now = () => Math.floor(Date.now() / 1000),
+    onNext,
+    tends = false,
+  }: BoardOptions = {},
 ) {
   const { channel, viewer } = port;
   const closed = new AbortController();
@@ -352,6 +369,7 @@ export function openBoard(
       labels: of(TYPE.label, labelOf).sort(byName),
       modules: of(TYPE.module, moduleOf).sort(byName),
     });
+    lookForOwed();
   }
 
   let stopViews = () => {};
@@ -462,12 +480,14 @@ export function openBoard(
   const lost = () => new Error("Someone else is changing this too. Try again.");
 
   /** Changes the record `id`, again on each newer version until it's saved.
-   * `next` makes the content from what is there now. */
+   * `next` makes the content from what is there now. `first` is the version to
+   * begin with, for when the one shown may be too old to decide by. */
   async function change(
     id: string,
     next: (head: RelayEvent | undefined) => EventTemplate | undefined,
+    first?: RelayEvent,
   ): Promise<RelayEvent | undefined> {
-    let head = await current(id);
+    let head = first ?? (await current(id));
     for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
       const template = next(head);
       if (!template) return head;
@@ -476,6 +496,36 @@ export function openBoard(
       head = await readHead(id);
     }
     throw lost();
+  }
+
+  /** Whether the one after `task` should be there, and isn't in sight. */
+  const owes = (task: Task) =>
+    task.next
+      ? !known.some(({ previous }) => previous === task.id)
+      : !task.archived &&
+        isStarted(task, state.lanes) &&
+        !!task.repeat &&
+        !!nextDate(task.repeat, now());
+  /** Those looked at, by what they owe: asked of the relay once. */
+  const owed = new Map<string, ReturnType<typeof setTimeout>>();
+  function lookForOwed() {
+    if (!tends || !can("addTasks") || !can("editTasks")) return;
+    for (const task of known) {
+      const { id, next, updatedAt } = task;
+      const key = `${id} ${next?.number ?? ""}`;
+      if (task.newer || owed.has(key) || !owes(task)) continue;
+      const wait = Math.max(0, updatedAt + NEXT_S - now()) + Math.random() * 5;
+      owed.set(
+        key,
+        setTimeout(() => {
+          const still = known.find((other) => other.id === id);
+          if (still && owes(still))
+            (still.next ? addNext(still) : editTask(still, {})).catch(() =>
+              owed.delete(key),
+            );
+        }, wait * 1000),
+      );
+    }
   }
 
   const placed = (fields: TaskFields): Pick<Task, "lane" | "status"> => {
@@ -507,46 +557,135 @@ export function openBoard(
     }
   }
 
+  const highest = () =>
+    Math.max(0, ...state.tasks.map((other) => other.number ?? 0));
+  /** Saves a new task under `number`; undefined when another has it. */
+  async function create(
+    fields: TaskFields,
+    number: number,
+  ): Promise<Task | undefined> {
+    const { lane, status } = placed(fields);
+    const at = now();
+    const event = await save(
+      revision(
+        {
+          channel,
+          type: TYPE.task,
+          id: derivedId(channel, TYPE.task, String(number)),
+        },
+        undefined,
+        taskSnapshot(
+          {
+            ...fields,
+            number,
+            lane,
+            status,
+            order: fields.order || endOf(lane),
+            createdBy: viewer,
+            createdAt: at,
+            finishedAt:
+              status === "done" || status === "canceled" ? at : undefined,
+          },
+          at,
+        ),
+      ),
+    );
+    return event ? taskOf(event) : undefined;
+  }
   async function addTask(
     fields: Partial<TaskFields> & Pick<TaskFields, "title">,
   ): Promise<Task> {
     check("addTasks");
     const task: TaskFields = { ...NEW_TASK, ...fields };
-    const { lane, status } = placed(task);
-    const at = now();
-    let number =
-      Math.max(0, ...state.tasks.map((other) => other.number ?? 0)) + 1;
+    let number = highest() + 1;
     for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
-      const id = derivedId(channel, TYPE.task, String(number));
-      const snapshot = taskSnapshot(
-        {
-          ...task,
-          number,
-          lane,
-          status,
-          order: task.order || endOf(lane),
-          createdBy: viewer,
-          createdAt: at,
-          finishedAt:
-            status === "done" || status === "canceled" ? at : undefined,
-        },
-        at,
-      );
-      const event = await save(
-        revision({ channel, type: TYPE.task, id }, undefined, snapshot),
-      );
-      if (event) return taskOf(event) as Task;
+      const added = await create(task, number);
+      if (added) {
+        // One that starts at once has a next one already.
+        if (owes(added)) await editTask(added, {});
+        return added;
+      }
       number = (await numbered(number)).free;
+    }
+    throw lost();
+  }
+
+  /** The versions of `task` that later ones take fields from. */
+  async function laterFrom({ later }: Task): Promise<Map<string, Task>> {
+    const ids = [...new Set(Object.values(later))];
+    if (!ids.length) return new Map();
+    const events = await read({
+      ids,
+      kinds: [RECORD_KIND],
+      "#h": [channel],
+      limit: ids.length,
+    });
+    return new Map(
+      events.flatMap((event): [string, Task][] => {
+        const task = taskOf(event);
+        return task ? [[event.id, task]] : [];
+      }),
+    );
+  }
+
+  /** Adds the task that `started` promises, unless it is or was there. The
+   * relay lets only one save have a number, so two boards can't both add it. */
+  async function addNext(started: Task): Promise<Task | undefined> {
+    const revisions = await laterFrom(started);
+    let task: Task | undefined = started;
+    for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
+      const { next, repeat }: Task = task;
+      if (!next || !repeat) return undefined;
+      const follower = followerOf(task, next, repeat, revisions, now());
+      const lane = state.lanes.lanes.find(({ id }) => id === next.lane);
+      const added = await create(
+        {
+          ...NEW_TASK,
+          ...follower,
+          assignees: (follower.assignees ?? []).filter((pubkey) =>
+            state.roster.has(pubkey),
+          ),
+          ...(lane &&
+            ["backlog", "todo"].includes(lane.type) && {
+              lane: lane.id,
+              order: next.order ?? "",
+            }),
+        },
+        next.number,
+      );
+      if (added) {
+        onNext?.(added);
+        return added;
+      }
+      const taken = (
+        await readRevisions(derivedId(channel, TYPE.task, String(next.number)))
+      ).findLast((event) => !isDeletion(event));
+      if (taken && taskOf(taken)?.previous === task.id) return undefined;
+      const { free } = await numbered(next.number);
+      const event = await change(
+        task.id,
+        (head) => {
+          const now = head && !isDeletion(head) ? taskOf(head) : undefined;
+          return now?.next?.number === next.number
+            ? resaved(now, { next: { ...next, number: free } })
+            : undefined;
+        },
+        await readHead(task.id),
+      );
+      task = event && !isDeletion(event) ? taskOf(event) : undefined;
+      if (!task) return undefined;
     }
     throw lost();
   }
 
   const queues = new Map<string, Promise<void>>();
   /** Shows `changes` to `base` at once and saves them after this device's
-   * earlier ones to the same task. */
+   * earlier ones to the same task. In a series they are for this one only,
+   * unless `forAll` later ones too. */
   async function editTask(
     base: Task,
     changes: Partial<TaskFields>,
+    forAll = false,
   ): Promise<EditResult> {
     check("editTasks");
     const { id } = base;
@@ -558,7 +697,7 @@ export function openBoard(
     pending.set(id, { ...pending.get(id), ...wanted });
     set({ tasks: shown() });
     const saving = (queues.get(id) ?? Promise.resolve()).then(() =>
-      saveEdit(base, wanted),
+      saveEdit(base, wanted, forAll),
     );
     const settled: Promise<void> = saving.then(refresh, refresh).then(() => {
       if (queues.get(id) !== settled) return;
@@ -567,7 +706,69 @@ export function openBoard(
       set({ tasks: shown() });
     });
     queues.set(id, settled);
-    return saving;
+    return saving.then(async (result) => {
+      const { next } = result.task;
+      // Without it the change is saved all the same: a board that tends the
+      // channel adds it later.
+      if (result.status === "saved" && next && !base.next && can("addTasks"))
+        await addNext(result.task).catch(() => {});
+      return result;
+    });
+  }
+
+  /** What the save that starts a repeating task promises to come after it. */
+  function promised(was: Task, task: Task): Next | undefined {
+    if (task.next || task.archived || !isStarted(task, state.lanes))
+      return task.next;
+    const date = task.repeat && nextDate(task.repeat, now());
+    if (!date) return undefined;
+    const promise = { number: highest() + 1, for: date };
+    return isStarted(was, state.lanes)
+      ? promise
+      : {
+          ...promise,
+          lane: laneFor(state.lanes, was).id,
+          order: was.order,
+        };
+  }
+
+  /** `changes` to `task` as its next revision. */
+  function resaved(
+    task: Task,
+    changes: Partial<TaskFields>,
+    forAll = false,
+  ): EventTemplate {
+    const { head, id } = task;
+    const next = { ...task, ...changes };
+    const lane = laneFor(state.lanes, next);
+    const status = STATUS_OF[lane.type];
+    const finished = status === "done" || status === "canceled";
+    const at = now();
+    const series = {
+      ...next,
+      ...laterOf(task, next, head.id, forAll),
+      lane: lane.id,
+      status,
+    };
+    return revision(
+      { channel, type: TYPE.task, id },
+      head,
+      taskSnapshot(
+        {
+          ...series,
+          next: promised(task, series),
+          waiting: finished ? undefined : next.waiting,
+          finishedAt: finished
+            ? status === task.status
+              ? (task.finishedAt ?? at)
+              : at
+            : undefined,
+        },
+        at,
+        head,
+      ),
+      TASK_TAGS,
+    );
   }
 
   /** Saves `changes` to `base` as it was shown. When someone saved meanwhile,
@@ -575,6 +776,7 @@ export function openBoard(
   async function saveEdit(
     base: Task,
     changes: Partial<TaskFields>,
+    forAll: boolean,
   ): Promise<EditResult> {
     let clash: EditResult | undefined;
     const event = await change(base.id, (head) => {
@@ -587,31 +789,7 @@ export function openBoard(
         clash = { status: "clash", task, fields: rebased.clashes };
         return undefined;
       }
-      const next = { ...task, ...rebased.changes };
-      const lane = laneFor(state.lanes, next);
-      const status = STATUS_OF[lane.type];
-      const finished = status === "done" || status === "canceled";
-      const at = now();
-      return revision(
-        { channel, type: TYPE.task, id: base.id },
-        head,
-        taskSnapshot(
-          {
-            ...next,
-            lane: lane.id,
-            status,
-            waiting: finished ? undefined : next.waiting,
-            finishedAt: finished
-              ? status === task.status
-                ? (task.finishedAt ?? at)
-                : at
-              : undefined,
-          },
-          at,
-          head,
-        ),
-        TASK_TAGS,
-      );
+      return resaved(task, rebased.changes, forAll);
     });
     return (
       clash ?? { status: "saved", task: taskOf(event as RelayEvent) as Task }
@@ -806,6 +984,7 @@ export function openBoard(
     close() {
       closed.abort();
       clearTimeout(retrying);
+      for (const timer of owed.values()) clearTimeout(timer);
       stopViews();
       stopChannel();
       listeners.clear();

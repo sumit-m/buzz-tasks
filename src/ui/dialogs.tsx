@@ -1,7 +1,8 @@
 /** New task, Permissions and the question before deleting a task. */
 import * as React from "react";
 import type { DeletedTask } from "../board.ts";
-import { dayLabel, dayOf, momentLabel } from "../dates.ts";
+import { dayLabel, dayOf } from "../dates.ts";
+import { againText, movedTo, repeating } from "../repeat.ts";
 import { ACTIONS, type Action, type Audience } from "../roles.ts";
 import { laneFor } from "../settings.ts";
 import { seconds } from "../start.ts";
@@ -17,15 +18,8 @@ import {
   quietLabel,
   StartChoices,
 } from "./choices.tsx";
-import {
-  Icon,
-  type IconName,
-  KIND_NAME,
-  KindMark,
-  LaneMark,
-  PRIORITY_NAME,
-  PriorityMark,
-} from "./icons.tsx";
+import { FieldLabel, type FieldName, FieldRow, useValues } from "./fields.tsx";
+import { Icon, type IconName, KindMark } from "./icons.tsx";
 import {
   isEnter,
   messageOf,
@@ -34,8 +28,7 @@ import {
   useMembers,
   usePage,
 } from "./page.tsx";
-import { Face, LabelDot } from "./parts.tsx";
-import { Menu } from "./popover.tsx";
+import { RepeatChoices } from "./repeats.tsx";
 
 const Title = ({ children, icon }: { children: string; icon: IconName }) => (
   <span className="cht cht-dialog-title">
@@ -44,16 +37,15 @@ const Title = ({ children, icon }: { children: string; icon: IconName }) => (
   </span>
 );
 
-/** For what its icon says; the name shows on hover. */
-const ICON_PILL = "cht-pill cht-unset cht-icon-pill";
-/** All fields stay on one row: long names give way first, then other values,
- * and a field not set keeps its name. */
-const pillFor = (value: string | undefined) =>
-  value === undefined
-    ? "cht-pill cht-unset"
-    : value.length > 12
-      ? "cht-pill cht-named"
-      : "cht-pill";
+/** A series with one day a week or month moves with its first task; without a
+ * start it is none. */
+const startingAt = (
+  { due, repeat }: TaskFields,
+  start: number | undefined,
+): Partial<TaskFields> =>
+  repeat && start
+    ? repeating(movedTo(repeat, start), { due, start }, seconds())
+    : { start, repeat: undefined };
 
 export function NewTask({
   from,
@@ -68,8 +60,9 @@ export function NewTask({
 }) {
   const { board, channel, openTask, state, today, ui, viewer } = usePage();
   const { attempt, tell } = useChanges();
-  const { person } = useMembers();
   const [task, setTask] = React.useState<TaskFields>({ ...NEW_TASK, ...from });
+  /** Whether the start is the person's own, not what a repeat gave it. */
+  const [chosen, setChosen] = React.useState(false);
   const [quietly, setQuietly] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
   /** Stays open, with the same choices, for the next task. */
@@ -89,15 +82,24 @@ export function NewTask({
     });
   }
   const lane = laneFor(state.lanes, { lane: task.lane, status: "open" });
-  const label = state.labels.find(({ id }) => id === task.labels[0]);
-  const module = state.modules.find(({ id }) => id === task.module);
-  const [first] = task.assignees;
+  const valueFor = useValues();
+  const row = (
+    name: FieldName,
+    choices: React.ReactNode,
+    below?: React.ReactNode,
+  ) => (
+    <FieldRow below={below} choices={choices} name={name}>
+      {valueFor(name, task)}
+    </FieldRow>
+  );
   const others = task.assignees.some((pubkey) => pubkey !== viewer);
   const add = async () => {
     setSaving(true);
     const added = await attempt(async () => {
       const made = await board.addTask({
         ...task,
+        // With the due date chosen since.
+        ...(task.repeat && repeating(task.repeat, task, seconds())),
         lane: lane.id,
         ...(task.start && { asked: seconds() }),
       });
@@ -160,152 +162,107 @@ export function NewTask({
           placeholder="Notes"
           value={task.notes}
         />
-        {into ? <div className="cht-pills">{into}</div> : null}
-        <div className="cht-pills">
-          <Menu
-            className={
-              lane.name.length > 12 ? pillFor(lane.name) : "cht-pill cht-unset"
-            }
-            label={`Lane: ${lane.name}`}
-            trigger={
-              <>
-                <LaneMark size={14} type={lane.type} />
-                <span className="cht-cut">{lane.name}</span>
-              </>
-            }
-          >
-            <LaneChoices onChange={(id) => set({ lane: id })} value={lane.id} />
-          </Menu>
-          <Menu
-            className={pillFor(first && person(first).name)}
-            label="Assigned to"
-            trigger={
-              first ? (
-                <>
-                  <Face person={person(first)} />
-                  <span className="cht-cut">
-                    {task.assignees.length > 1
-                      ? `${task.assignees.length} members`
-                      : person(first).name}
-                  </span>
-                </>
-              ) : (
-                <>
-                  <Icon name="user" size={14} />
-                  Assign
-                </>
-              )
-            }
-          >
-            <PeopleChoices
-              onChange={(assignees) => set({ assignees })}
-              value={task.assignees}
-            />
-          </Menu>
-          <Menu
-            className={ICON_PILL}
-            hint
-            label={`Type: ${KIND_NAME[task.kind]}`}
-            trigger={<KindMark kind={task.kind} size={14} />}
-          >
-            <KindChoices
-              onChoose={(kind) => set({ kind })}
-              value={[task.kind]}
-            />
-          </Menu>
-          <Menu
-            className={ICON_PILL}
-            hint
-            label={`Priority: ${PRIORITY_NAME[task.priority]}`}
-            trigger={<PriorityMark priority={task.priority} size={14} />}
-          >
-            <PriorityChoices
-              onChoose={(priority) => set({ priority })}
-              value={[task.priority]}
-            />
-          </Menu>
-          <Menu
-            className={label ? pillFor(label.name) : ICON_PILL}
-            hint
-            label="Labels"
-            trigger={
-              label ? (
-                <>
-                  <LabelDot color={label.color} />
-                  <span className="cht-cut">
-                    {task.labels.length > 1
-                      ? `${task.labels.length} labels`
-                      : label.name}
-                  </span>
-                </>
-              ) : (
-                <Icon name="tag" size={14} />
-              )
-            }
-          >
-            <LabelChoices
-              onChange={(labels) => set({ labels })}
-              value={task.labels}
-            />
-          </Menu>
-          <Menu
-            className={module ? pillFor(module.name) : ICON_PILL}
-            hint
-            label="Module"
-            trigger={
-              <>
-                <Icon name="module" size={14} />
-                {module ? <span className="cht-cut">{module.name}</span> : null}
-              </>
-            }
-          >
-            <ModuleChoices
-              onChange={([id]) => set({ module: id })}
-              value={task.module ? [task.module] : []}
-            />
-          </Menu>
-          <Menu
-            className="cht-pill cht-unset"
-            label="Start date"
-            trigger={
-              <>
-                <Icon name="clock" size={14} />
-                {task.start ? momentLabel(task.start, today) : "Start date"}
-              </>
-            }
-          >
-            <StartChoices
-              due={task.due}
-              onChange={(start) => set({ start })}
-              value={task.start}
-            />
-          </Menu>
-          <Menu
-            className="cht-pill cht-unset"
-            label="Due date"
-            trigger={
-              <>
-                <Icon name="calendar" size={14} />
-                <span className="cht-cut">
-                  {task.due ? dayLabel(task.due, today) : "Due date"}
-                </span>
-              </>
-            }
-          >
-            <DueChoices
-              from={task.start ? dayOf(new Date(task.start * 1000)) : undefined}
-              onChange={(due) => set({ due })}
-              value={task.due}
-            />
-          </Menu>
+        <div className="cht-new-fields">
+          <div>
+            {into ? (
+              <div className="cht-field">
+                <FieldLabel name="Channel" />
+                <span className="cht-value">{into}</span>
+              </div>
+            ) : null}
+            {row(
+              "Lane",
+              <LaneChoices
+                onChange={(id) => set({ lane: id })}
+                value={lane.id}
+              />,
+            )}
+            {row(
+              "Assigned to",
+              <PeopleChoices
+                onChange={(assignees) => set({ assignees })}
+                value={task.assignees}
+              />,
+            )}
+            {row(
+              "Start date",
+              <StartChoices
+                due={task.due}
+                onChange={(start) => {
+                  setChosen(!!start);
+                  set(startingAt(task, start));
+                }}
+                value={task.start}
+              />,
+            )}
+            {row(
+              "Due date",
+              <DueChoices
+                from={
+                  task.start ? dayOf(new Date(task.start * 1000)) : undefined
+                }
+                onChange={(due) => set({ due })}
+                value={task.due}
+              />,
+            )}
+            {row(
+              "Repeats",
+              <RepeatChoices
+                onChange={(rule) =>
+                  set(
+                    rule
+                      ? repeating(rule, task, seconds(), { chosen })
+                      : { repeat: undefined },
+                  )
+                }
+                start={dayOf(new Date((task.start ?? seconds()) * 1000))}
+                value={task.repeat}
+              />,
+              task.repeat ? (
+                <p className="cht-again-on">{againText(task.repeat, today)}</p>
+              ) : null,
+            )}
+          </div>
+          <div>
+            {row(
+              "Type",
+              <KindChoices
+                onChoose={(kind) => set({ kind })}
+                value={[task.kind]}
+              />,
+            )}
+            {row(
+              "Priority",
+              <PriorityChoices
+                onChoose={(priority) => set({ priority })}
+                value={[task.priority]}
+              />,
+            )}
+            {row(
+              "Labels",
+              <LabelChoices
+                onChange={(labels) => set({ labels })}
+                value={task.labels}
+              />,
+            )}
+            {row(
+              "Module",
+              <ModuleChoices
+                onChange={([id]) => set({ module: id })}
+                value={task.module ? [task.module] : []}
+              />,
+            )}
+            {others && !task.start ? (
+              <div className="cht-field">
+                <ui.Checkbox
+                  checked={quietly}
+                  label={quietLabel(state)}
+                  onCheckedChange={setQuietly}
+                />
+              </div>
+            ) : null}
+          </div>
         </div>
-        {others && !task.start ? (
-          <ui.Checkbox
-            checked={quietly}
-            label={quietLabel(state)}
-            onCheckedChange={setQuietly}
-          />
-        ) : null}
       </div>
     </ui.Dialog>
   );

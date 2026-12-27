@@ -160,7 +160,10 @@ export async function atBoard<T>(
     ...(client.signal ? [client.signal] : []),
   ]);
   signal.throwIfAborted();
-  const board = openBoard(agentPort(client, relay, channel, signal));
+  const added: Task[] = [];
+  const board = openBoard(agentPort(client, relay, channel, signal), {
+    onNext: (task) => added.push(task),
+  });
   // Also ends what the board waits for by itself.
   signal.addEventListener("abort", board.close);
   try {
@@ -186,6 +189,7 @@ export async function atBoard<T>(
       viewer: client.pubkey,
       today: dayOf(new Date()),
       read,
+      added,
       async names(pubkeys) {
         const authors = [...new Set(pubkeys)];
         const names = new Map<string, string>();

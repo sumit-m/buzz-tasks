@@ -717,7 +717,7 @@ const STEPS: Readonly<Record<string, number>> = {
 };
 
 /** A month of days; the arrow keys walk them, into the next month too. */
-function Calendar({
+export function Calendar({
   from,
   onChoose,
   to,
@@ -731,7 +731,9 @@ function Calendar({
   today: string;
   value: string | undefined;
 }) {
-  const [at, setAt] = React.useState(value ?? today);
+  const [at, setAt] = React.useState(
+    value ?? (from && from > today ? from : today),
+  );
   const grid = React.useRef<HTMLDivElement>(null);
   const walked = React.useRef(false);
   React.useEffect(() => {

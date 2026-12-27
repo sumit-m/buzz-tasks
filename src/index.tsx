@@ -7,6 +7,7 @@ import { createBoards } from "./boards.ts";
 import { channelOfTab, PAGE, type Place, placeOf, tabOf } from "./links.ts";
 import { PLUGIN_ID } from "./task.ts";
 import { type Agents, addTools } from "./tools.ts";
+import { announceNext } from "./ui/announce.ts";
 import { type Services, useConnection } from "./ui/ChannelPage.tsx";
 import { chatParts } from "./ui/cards.tsx";
 import { MyTasks, Pressing, Preview } from "./ui/Home.tsx";
@@ -69,7 +70,7 @@ export function apply(ctx: Context) {
   const { conversation, navigation, pages, panels, relay } = ctx;
   const ui = ctx.reflect.get("ui");
   if (!ui) throw new Error("Update Buzz to use Channel Tasks.");
-  const boards = createBoards();
+  const boards = createBoards(announceNext);
   const homes = createHomes(boards);
   ctx.effect(() => () => {
     homes.close();

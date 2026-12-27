@@ -16,7 +16,9 @@ import {
   startsUnder,
   toggled,
 } from "../filters.ts";
+import { comesAgain } from "../repeat.ts";
 import { isUnfinished, type Lane, laneFor } from "../settings.ts";
+import { isUnstarted } from "../start.ts";
 import { type Swimlane, type Swimlanes, swimlanesOf } from "../swimlanes.ts";
 import type { Priority, Task, TaskFields } from "../task.ts";
 import { type Point, useUnderPointer } from "./drag.ts";
@@ -40,6 +42,8 @@ import {
   Chips,
   Faces,
   LabelDot,
+  RepeatMark,
+  StartClock,
   useWaitsForMe,
   Waits,
   WaitsLine,
@@ -150,6 +154,7 @@ export const TaskId = ({
     {hidden.includes("priority") ? null : (
       <PriorityMark priority={task.priority} size={12} />
     )}
+    <RepeatMark task={task} />
   </span>
 );
 
@@ -160,7 +165,10 @@ function CardBody({ onRenamed, task }: { onRenamed?: () => void; task: Task }) {
     <>
       <span className="cht-top">
         <TaskId hidden={hiddenFields} task={task} />
-        {shows("assignees") ? <Faces pubkeys={task.assignees} /> : null}
+        <span className="cht-corner">
+          {shows("assignees") ? <Faces pubkeys={task.assignees} /> : null}
+          {shows("start") ? <StartClock task={task} /> : null}
+        </span>
       </span>
       <Title {...(onRenamed ? { onRenamed } : {})} task={task} />
       <Waits task={task}>
@@ -171,7 +179,7 @@ function CardBody({ onRenamed, task }: { onRenamed?: () => void; task: Task }) {
           </span>
         )}
       </Waits>
-      <Chips hidden={hiddenFields} task={task} />
+      <Chips clock hidden={hiddenFields} task={task} />
     </>
   );
 }
@@ -204,7 +212,7 @@ function Card({
   selected: boolean;
   task: Task;
 }) {
-  const { openTask } = usePage();
+  const { openTask, state } = usePage();
   const waitsForMe = useWaitsForMe();
   // With swimlanes by label, a task has a card for each of its labels.
   const { isDragging, listeners, setNodeRef } = useDraggable({
@@ -223,6 +231,9 @@ function Card({
       data-dragged={isDragging || undefined}
       data-hidden={(isDragging && hidden) || undefined}
       data-selected={selected || undefined}
+      data-stacked={
+        (isUnstarted(task, state.lanes) && comesAgain(task)) || undefined
+      }
       data-task={task.id}
       data-waiting={waitsForMe(task) || undefined}
       ref={setNodeRef}

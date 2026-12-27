@@ -1,6 +1,6 @@
 /** Tasks put off to a start date: whether their agents have a timer for it, and
  * the words for that. */
-import { addDays, dayLabel, dayOf } from "./dates.ts";
+import { addDays, clockLabel, dayLabel, dayOf } from "./dates.ts";
 import { type Lanes, laneFor } from "./settings.ts";
 import type { Task, TaskFields } from "./task.ts";
 
@@ -11,7 +11,11 @@ export const seconds = () => Math.floor(Date.now() / 1000);
 
 /** Whether work on it hasn't begun, so that its start date still counts. */
 export const isUnstarted = (task: Task, lanes: Lanes) =>
-  !task.archived && ["backlog", "todo"].includes(laneFor(lanes, task).type);
+  !task.archived && !isStarted(task, lanes);
+/** Whether it was begun, or finished or canceled straight away, which is when
+ * the next one of its series comes. */
+export const isStarted = (task: Pick<Task, "lane" | "status">, lanes: Lanes) =>
+  !["backlog", "todo"].includes(laneFor(lanes, task).type);
 
 export type Deferred = Task & Readonly<{ start: number }>;
 export const isDeferred = (task: Task, lanes: Lanes): task is Deferred =>
@@ -75,7 +79,7 @@ export function startText({ start }: Deferred, today: string): string {
   const day = startDay(start);
   return day < today ? "Missed start" : `Starts ${dayText(day, today)}`;
 }
-/** What its color says, in words; nothing for a plain one. */
+/** What its color says, in words; the time for a plain one. */
 export function startHint(
   task: Deferred,
   isAgent: (pubkey: string) => boolean,
@@ -87,7 +91,7 @@ export function startHint(
   const look = lookOf(task, isAgent, today);
   if (look === "missed")
     return `Should have started ${isBeside(at, today) ? "" : "on "}${day}`;
-  if (look === "plain") return "";
+  if (look === "plain") return `Starts ${day}, ${clockLabel(task.start)}`;
   const missing = withoutTimer(task, isAgent);
   const have = task.assignees.filter(
     (pubkey) => isAgent(pubkey) && !missing.includes(pubkey),

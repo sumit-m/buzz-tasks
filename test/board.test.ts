@@ -25,7 +25,7 @@ function channel() {
   relay.setRole("bot", "bot");
   relay.setRole("gus", "guest");
   const as = async (who: string) => {
-    const board = openBoard(relay.port(who), () => relay.clock);
+    const board = openBoard(relay.port(who), { now: () => relay.clock });
     open.push(board);
     await vi.waitFor(() => expect(board.snapshot().status).toBe("ready"));
     return board;
@@ -211,7 +211,7 @@ describe("tasks", () => {
         people: [{ pubkey: "rita", role: "reviewer" }],
         ext: {
           "example.other": { x: 1 },
-          [PLUGIN_ID]: { ...content.ext[PLUGIN_ID], later: 2 },
+          [PLUGIN_ID]: { ...content.ext[PLUGIN_ID], unknown: 2 },
         },
       }),
     });
@@ -225,7 +225,7 @@ describe("tasks", () => {
       ],
       ext: {
         "example.other": { x: 1 },
-        [PLUGIN_ID]: { later: 2, priority: "low" },
+        [PLUGIN_ID]: { unknown: 2, priority: "low" },
       },
     });
     expect(tag(saved, "watch")).toBe("max");

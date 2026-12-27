@@ -15,22 +15,18 @@ import {
   PriorityChoices,
   StartChoicesOf,
 } from "./choices.tsx";
+import { FIELDS, type FieldName } from "./fields.tsx";
 import { useChanges, usePage } from "./page.tsx";
 import { MenuItem, MenuLine } from "./popover.tsx";
+import { RepeatChoicesOf } from "./repeats.tsx";
 
-const FIELDS = [
-  "Lane",
-  "Assigned to",
-  "Priority",
-  "Type",
-  "Labels",
-  "Module",
-  "Start date",
-  "Due date",
-] as const;
-type Field = (typeof FIELDS)[number];
-
-export function FieldChoices({ field, task }: { field: Field; task: Task }) {
+export function FieldChoices({
+  field,
+  task,
+}: {
+  field: FieldName;
+  task: Task;
+}) {
   const { state } = usePage();
   const { edit } = useChanges();
   switch (field) {
@@ -85,6 +81,8 @@ export function FieldChoices({ field, task }: { field: Field; task: Task }) {
           value={task.due}
         />
       );
+    case "Repeats":
+      return <RepeatChoicesOf task={task} />;
   }
 }
 
@@ -139,7 +137,7 @@ export function TaskActions({ onAsk, task }: { onAsk: Ask; task: Task }) {
 export function TaskMenu({ onAsk, task }: { onAsk: Ask; task: Task }) {
   const { board, channel, openTask, state } = usePage();
   const { copy, startNow } = useChanges();
-  const [field, setField] = React.useState<Field>();
+  const [field, setField] = React.useState<FieldName>();
   if (field)
     return (
       <>

@@ -6,7 +6,6 @@ import {
   withNewItem,
   withoutEmptyItem,
 } from "../checklist.ts";
-import { dayLabel, momentLabel } from "../dates.ts";
 import { isFound } from "../filters.ts";
 import { changesOf, RELATED, refName } from "../history.ts";
 import {
@@ -22,16 +21,10 @@ import type { Task, TaskFields } from "../task.ts";
 import { Chat } from "./Chat.tsx";
 import { PeopleChoices } from "./choices.tsx";
 import { FileDrop, Files } from "./Files.tsx";
+import { FieldRow, useValues } from "./fields.tsx";
+import { Icon, KindMark, LaneMark } from "./icons.tsx";
 import {
-  Icon,
-  KIND_NAME,
-  KindMark,
-  LaneMark,
-  PRIORITY_NAME,
-  PriorityBars,
-  PriorityMark,
-} from "./icons.tsx";
-import {
+  ForAllContext,
   Hint,
   isEnter,
   messageOf,
@@ -43,72 +36,28 @@ import {
   usePage,
   usePeople,
 } from "./page.tsx";
-import { Face, LabelDot, Section, useWaitsForMe, Waits } from "./parts.tsx";
+import { Face, Section, useWaitsForMe, Waits } from "./parts.tsx";
 import { Menu, useCloseMenu } from "./popover.tsx";
+import { RepeatLines, useRepeat } from "./repeats.tsx";
 import { type Ask, FieldChoices, type Form, TaskActions } from "./TaskMenu.tsx";
 import { useUploads } from "./uploads.ts";
 
-type FieldName = React.ComponentProps<typeof FieldChoices>["field"];
-
-const FIELD_ICON: Record<FieldName, React.ReactNode> = {
-  Lane: <Icon name="lane" />,
-  "Assigned to": <Icon name="user" />,
-  Type: <Icon name="type" />,
-  Priority: <PriorityBars priority="high" />,
-  Labels: <Icon name="tag" />,
-  "Start date": <Icon name="clock" />,
-  "Due date": <Icon name="calendar" />,
-  Module: <Icon name="module" />,
-};
-const None = () => <span className="cht-none">None</span>;
-
+/** A field of `task` with what it can be set to. */
 function Field({
   below,
   children,
-  many = false,
   name,
   task,
-}: {
-  /** A line of its own, above the next field. */
-  below?: React.ReactNode;
-  children: React.ReactNode;
-  /** Several values, with a + to change them, rather than one to press. */
-  many?: boolean;
-  name: FieldName;
-  task: Task;
-}) {
+}: Omit<React.ComponentProps<typeof FieldRow>, "choices"> & { task: Task }) {
   const may = useMayEdit(task);
-  const choices = <FieldChoices field={name} task={task} />;
-  const field = (
-    <div className="cht-field" data-below={below ? "" : undefined}>
-      <span className="cht-field-name">
-        {FIELD_ICON[name]}
-        {name}
-      </span>
-      <span className="cht-value">
-        {many || !may ? (children ?? (may ? null : <None />)) : null}
-        {may ? (
-          <Menu
-            align="end"
-            className={many ? "cht-plus" : "cht-control"}
-            label={name}
-            trigger={
-              many ? <Icon name="plus" size={12} /> : (children ?? "None")
-            }
-          >
-            {choices}
-          </Menu>
-        ) : null}
-      </span>
-    </div>
-  );
-  return below ? (
-    <>
-      {field}
-      {below}
-    </>
-  ) : (
-    field
+  return (
+    <FieldRow
+      below={below}
+      choices={may ? <FieldChoices field={name} task={task} /> : undefined}
+      name={name}
+    >
+      {children}
+    </FieldRow>
   );
 }
 
@@ -882,26 +831,44 @@ const timestamp = (at: number) =>
 /** Draws a task's number, for a panel that has more to say there. */
 type ShowNumber = (number: string) => React.ReactElement;
 
-function Details({
-  filling,
-  onFill,
-  showNumber = (number) => <span className="cht-id">{number}</span>,
-  task,
-}: {
+type DetailsProps = Readonly<{
   filling: Form | undefined;
   onFill(form: Form | undefined): void;
   showNumber: ShowNumber | undefined;
   task: Task;
-}) {
-  const { session, state, today, ui } = usePage();
+}>;
+/** Changes are for later tasks of a series too only while its box is ticked,
+ * which another task doesn't keep. */
+function Details(props: DetailsProps) {
+  const { id } = props.task;
+  const [ticked, setTicked] = React.useState<string>();
+  const forAll = ticked === id;
+  return (
+    <ForAllContext.Provider value={forAll}>
+      <DetailsOf
+        {...props}
+        forAll={forAll}
+        onForAll={(on) => setTicked(on ? id : undefined)}
+      />
+    </ForAllContext.Provider>
+  );
+}
+function DetailsOf({
+  filling,
+  forAll,
+  onFill,
+  onForAll,
+  showNumber = (number) => <span className="cht-id">{number}</span>,
+  task,
+}: DetailsProps & Readonly<{ forAll: boolean; onForAll(on: boolean): void }>) {
+  const { session, state, ui } = usePage();
   const { archive } = useChanges();
-  const { person } = useMembers();
   const creator = usePeople(session, task.createdBy ? [task.createdBy] : []);
   const may = useMayEdit(task);
   const uploads = useUploads(task);
   const lane = laneFor(state.lanes, task);
-  const labels = state.labels.filter(({ id }) => task.labels.includes(id));
-  const module = state.modules.find(({ id }) => id === task.module);
+  const valueFor = useValues();
+  const repeat = useRepeat(task);
   const number = task.number ? `#${task.number}` : "No number";
   const waitForm =
     may && filling === "waiting" ? (
@@ -966,34 +933,11 @@ function Details({
             : lane.name}
         </span>
       </Field>
-      <Field many name="Assigned to" task={task}>
-        {task.assignees.length
-          ? task.assignees.map((pubkey) => (
-              <span className="cht-chip" key={pubkey}>
-                <Face person={person(pubkey)} />
-                <span className="cht-cut">{person(pubkey).name}</span>
-              </span>
-            ))
-          : null}
-      </Field>
-      <Field name="Type" task={task}>
-        <KindMark kind={task.kind} />
-        {KIND_NAME[task.kind]}
-      </Field>
-      <Field name="Priority" task={task}>
-        <PriorityMark priority={task.priority} />
-        {PRIORITY_NAME[task.priority]}
-      </Field>
-      <Field many name="Labels" task={task}>
-        {labels.length
-          ? labels.map((label) => (
-              <span className="cht-chip" key={label.id}>
-                <LabelDot color={label.color} />
-                <span className="cht-cut">{label.name}</span>
-              </span>
-            ))
-          : null}
-      </Field>
+      {(["Assigned to", "Type", "Priority", "Labels"] as const).map((name) => (
+        <Field key={name} name={name} task={task}>
+          {valueFor(name, task)}
+        </Field>
+      ))}
       <Field
         below={
           isDeferred(task, state.lanes) ? <StartLineOf task={task} /> : null
@@ -1001,23 +945,20 @@ function Details({
         name="Start date"
         task={task}
       >
-        {task.start ? (
-          <>
-            <Icon name="clock" />
-            {momentLabel(task.start, today)}
-          </>
-        ) : null}
+        {valueFor("Start date", task)}
       </Field>
       <Field name="Due date" task={task}>
-        {task.due ? (
-          <>
-            <Icon name="calendar" />
-            {dayLabel(task.due, today)}
-          </>
-        ) : null}
+        {valueFor("Due date", task)}
+      </Field>
+      <Field
+        below={<RepeatLines forAll={forAll} onForAll={onForAll} task={task} />}
+        name="Repeats"
+        task={task}
+      >
+        {valueFor("Repeats", { ...task, repeat })}
       </Field>
       <Field name="Module" task={task}>
-        {module ? <span className="cht-cut">{module.name}</span> : null}
+        {valueFor("Module", task)}
       </Field>
       {may && isUnfinished(lane)
         ? (waitForm ?? (

@@ -15,6 +15,12 @@ export const addMonths = (day: string, months: number) => {
   return dayOf(new Date(date.getFullYear(), date.getMonth() + months, 1));
 };
 
+/** From 0, a Sunday. */
+export const weekdayOf = (day: string) => dateOf(day).getDay();
+/** Whole days from `from` to `to`. */
+export const daysBetween = (from: string, to: string) =>
+  Math.round((dateOf(to).getTime() - dateOf(from).getTime()) / 86_400_000);
+
 /** The weeks that `day`'s month is in, whole, from a Sunday. */
 export function monthDays(day: string): string[] {
   const first = addMonths(day, 0);
@@ -42,7 +48,7 @@ export function dayLabel(day: string, today: string): string {
   return dateLabel(day, today);
 }
 /** Never a word such as "Today", for what is read on other days too. */
-function dateLabel(day: string, today: string): string {
+export function dateLabel(day: string, today: string): string {
   return dateOf(day).toLocaleDateString(undefined, {
     day: "numeric",
     month: "short",
@@ -56,7 +62,7 @@ const isNear = (day: string, today: string) =>
   (day > addDays(today, -90) && day < addDays(today, 90));
 
 /** As the viewer writes it: `9:00`, `9 AM` or `2:30 PM`. */
-function clockLabel(seconds: number): string {
+export function clockLabel(seconds: number): string {
   const at = new Date(seconds * 1000);
   const { hour12 } = new Intl.DateTimeFormat(undefined, {
     hour: "numeric",
@@ -79,3 +85,18 @@ export const clockOf = (seconds: number) => {
   return `${pad(at.getHours())}:${pad(at.getMinutes())}`;
 };
 export const START_CLOCK = "09:00";
+
+export const zoneHere = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+/** What a clock on the wall in `zone` shows, as `2026-12-31T09:00`. */
+export const wallAt = (seconds: number, zone: string) =>
+  new Date(seconds * 1000)
+    .toLocaleString("sv-SE", { timeZone: zone })
+    .slice(0, 16)
+    .replace(" ", "T");
+/** When that clock shows `day` and `clock`, in seconds. */
+export function momentIn(day: string, clock: string, zone: string): number {
+  const read = (wall: string) => Date.parse(`${wall}Z`) / 1000;
+  const wanted = read(`${day}T${clock}`);
+  // The second time with the offset of that day, not of the one a zone away.
+  return [0, 1].reduce((at) => at + wanted - read(wallAt(at, zone)), wanted);
+}
