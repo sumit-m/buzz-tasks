@@ -3,16 +3,20 @@
 import * as React from "react";
 import type { Board, BoardState, EditResult } from "../board.ts";
 import {
+  askAgain,
   concerned,
   newChat,
   type Post,
+  startConcerns,
   tellAssigned,
   tell as tellInChat,
+  tellStart,
   tellWaiting,
 } from "../chat.ts";
 import { type Item, ticked } from "../checklist.ts";
 import { linkTo } from "../links.ts";
 import { laneFor } from "../settings.ts";
+import { seconds } from "../start.ts";
 import {
   PLUGIN_ID,
   type Task,
@@ -113,11 +117,19 @@ export function Styled({
   );
 }
 
+/** Whether a key is for the input method, as Enter that picks a Japanese word.
+ * Safari and Buzz Desktop on a Mac tell only by the code. */
+export const isComposing = (event: KeyboardEvent) =>
+  event.isComposing || event.keyCode === 229;
+
+export const isEnter = (event: React.KeyboardEvent) =>
+  event.key === "Enter" && !isComposing(event.nativeEvent);
+
 /** Escape leaves the field it is pressed in, not the app's tab around it. */
 export const onEscape = (leave: () => void) => (event: React.KeyboardEvent) => {
   if (event.key !== "Escape") return;
   event.stopPropagation();
-  leave();
+  if (!isComposing(event.nativeEvent)) leave();
 };
 
 export type Person = Readonly<{
@@ -198,6 +210,7 @@ export const messageOf = (reason: unknown) =>
 const FIELD_NAME: Partial<Record<keyof TaskFields, string>> = {
   kind: "type",
   due: "due date",
+  start: "start date",
   doneWhen: "“done when”",
   refs: "links",
   waiting: "“waiting for”",
@@ -220,13 +233,17 @@ export function useChanges() {
       return false;
     }
   };
-  const settle = (result: EditResult, changes: Partial<TaskFields>) => {
+  const settle = (
+    result: EditResult,
+    changes: Partial<TaskFields>,
+    again: (task: Task) => unknown = (task) => edit(task, changes),
+  ) => {
     if (result.status === "saved") return;
     const { fields, task } = result;
     const what = fields.map((field) => FIELD_NAME[field] ?? field).join(", ");
     ui.toast({
       message: `Someone else just changed the ${what} of #${task.number}.`,
-      action: { label: "Use mine", onClick: () => void edit(task, changes) },
+      action: { label: "Use mine", onClick: () => void again(task) },
     });
   };
   const edit = (task: Task, changes: Partial<TaskFields>): Promise<boolean> =>
@@ -250,16 +267,57 @@ export function useChanges() {
   };
   const startChat = (task: Task) =>
     attempt(() => newChat(board, channel, task, post));
+  const others = (pubkeys: readonly string[]) =>
+    pubkeys.filter((pubkey) => pubkey !== viewer).map(person);
   /** Tells people other than the viewer that the task is theirs. */
   const tell = async (task: Task, pubkeys: readonly string[]) => {
-    const others = pubkeys.filter((pubkey) => pubkey !== viewer).map(person);
-    if (!others.length) return;
+    const people = others(pubkeys);
+    if (!people.length) return;
     try {
-      await tellAssigned(board, channel, task, others, post);
+      await tellAssigned(board, channel, task, people, post);
     } catch {
       failed(new Error("Assigned, but the message couldn't be sent."));
     }
   };
+  const unsent = () =>
+    failed(new Error("Saved, but the message couldn't be sent."));
+  /** Sets or clears when work should start, and tells the agents that have the
+   * task. False when it wasn't saved. */
+  const setStart = async (
+    task: Task,
+    start: number | undefined,
+  ): Promise<boolean> => {
+    const changes = { start, asked: start && seconds() };
+    let saved: Task | undefined;
+    await attempt(async () => {
+      const result = await board.editTask(task, changes);
+      settle(result, changes, (theirs) => setStart(theirs, start));
+      if (result.status === "saved") saved = result.task;
+    });
+    if (!saved) return false;
+    const agents = others(
+      startConcerns(board, task, saved, (pubkey) => person(pubkey).agent),
+    );
+    if (agents.length)
+      tellStart(board, channel, saved, task, agents, post).catch(unsent);
+    return true;
+  };
+  /** Asks its agents to start; without any, whoever presses it starts. */
+  const startNow = (task: Task): Promise<boolean> => {
+    const now = seconds();
+    if (task.assignees.some((pubkey) => person(pubkey).agent))
+      return setStart(task, now);
+    const lane = state.lanes.lanes.find(({ type }) => type === "doing");
+    return edit(task, {
+      ...(lane && { lane: lane.id }),
+      ...((!lane || (task.start ?? 0) > now) && { start: now }),
+    });
+  };
+  const remind = (task: Task): Promise<boolean> =>
+    attempt(async () => {
+      await askAgain(board, channel, task, others(task.assignees), post);
+      await board.editTask(task, { asked: seconds() });
+    });
   /** Sets what the task waits for, or ends it, and tells whom that concerns.
    * False when it wasn't saved. */
   const wait = async (
@@ -276,7 +334,7 @@ export function useChanges() {
     const who = concerned(task.waiting, waiting, viewer);
     if (who && state.roster.has(who))
       tellWaiting(board, channel, saved, task.waiting, person(who), post).catch(
-        () => failed(new Error("Saved, but the message couldn't be sent.")),
+        unsent,
       );
     return true;
   };
@@ -339,8 +397,11 @@ export function useChanges() {
     copy,
     edit,
     moveLane,
+    remind,
     reply,
+    setStart,
     startChat,
+    startNow,
     tell,
     tick,
     wait,

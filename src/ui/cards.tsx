@@ -10,7 +10,7 @@ import { TaskId } from "./Board.tsx";
 import { type Services, useBoard, useConnection } from "./ChannelPage.tsx";
 import { Icon, KindMark, LaneMark } from "./icons.tsx";
 import { type Person, Styled, UiContext, usePeople } from "./page.tsx";
-import { Face } from "./parts.tsx";
+import { Face, StartChip } from "./parts.tsx";
 
 type Found = Readonly<{
   task?: Task;
@@ -122,7 +122,7 @@ function TaskCard({
               </span>
             </span>
             <span className="cht-title">{task.title}</span>
-            {task.assignees.length || task.due ? (
+            {task.assignees.length || task.due || task.start ? (
               <span className="cht-chips">
                 {assigned && task.assignees.length ? "Assigned to" : null}
                 {task.assignees.map((pubkey) =>
@@ -137,6 +137,12 @@ function TaskCard({
                     </span>
                   ),
                 )}
+                <StartChip
+                  lanes={state.lanes}
+                  person={person}
+                  task={task}
+                  today={dayOf(new Date())}
+                />
                 <Due state={state} task={task} />
               </span>
             ) : null}
@@ -221,15 +227,25 @@ function SlotCard({
   );
 }
 
-/** Below the task's card, in its chat, who was told of it is enough. */
-const Told = ({ names }: { names: readonly string[] }) => (
-  <Styled className="cht-chips">
-    Assigned to
-    {names.map((name) => (
-      <span className="cht-mention" key={name}>
-        @{name}
-      </span>
-    ))}
+/** Below the task's card, in its chat, who was told of it is enough, and what
+ * agents were asked to do. */
+const Told = ({
+  more,
+  names,
+}: {
+  more: string | undefined;
+  names: readonly string[];
+}) => (
+  <Styled>
+    <span className="cht-chips">
+      Assigned to
+      {names.map((name) => (
+        <span className="cht-mention" key={name}>
+          @{name}
+        </span>
+      ))}
+    </span>
+    {more ? <p className="cht-told">{more}</p> : null}
   </Styled>
 );
 
@@ -249,7 +265,7 @@ export const chatParts = (services: Services) => ({
     component({ message }: { message: Message }) {
       const about = messageTask(message.content);
       if (about?.told.length && message.threadRootId)
-        return <Told names={about.told} />;
+        return <Told more={about.more} names={about.told} />;
       return about ? (
         <TaskCard
           assigned={about.told.length > 0}

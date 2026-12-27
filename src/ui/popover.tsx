@@ -2,7 +2,7 @@
  * `popover` attribute), so nothing clips them, in a dialog neither. */
 import * as React from "react";
 import { Icon, type IconName } from "./icons.tsx";
-import { Hint } from "./page.tsx";
+import { Hint, isComposing } from "./page.tsx";
 
 type Point = Readonly<{ x: number; y: number }>;
 type Align = "start" | "end";
@@ -70,6 +70,7 @@ function Popup({
       if (event.key !== "Escape") return;
       // The dialog around it, if any, stays open.
       event.stopPropagation();
+      if (isComposing(event)) return;
       event.preventDefault();
       close.current(true);
     };
@@ -98,10 +99,12 @@ function Popup({
 
   const keys = (event: React.KeyboardEvent) => {
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
-    if (!step) return;
+    if (!step || isComposing(event.nativeEvent)) return;
+    // They change the time.
+    if ((event.target as HTMLInputElement).type === "time") return;
     const items = [
       ...event.currentTarget.querySelectorAll<HTMLElement>(
-        "input:not([type=date]), [role^=menuitem]",
+        "input:not([type=date], [type=time]), [role^=menuitem]",
       ),
     ];
     const at = items.indexOf(document.activeElement as HTMLElement);

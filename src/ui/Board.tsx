@@ -35,7 +35,7 @@ import {
   LaneStripHead,
 } from "./Lanes.tsx";
 import { useLaneOrder } from "./laneOrder.ts";
-import { Hint, onEscape, useChanges, usePage } from "./page.tsx";
+import { Hint, isEnter, onEscape, useChanges, usePage } from "./page.tsx";
 import {
   Chips,
   Faces,
@@ -123,13 +123,12 @@ export function Title({
       onDoubleClick={(event) => event.stopPropagation()}
       onFocus={(event) => event.currentTarget.select()}
       onKeyDown={(event) => {
-        if (event.nativeEvent.isComposing) return;
         const field = event.currentTarget;
         onEscape(() => {
           field.value = task.title;
           onRenamed();
         })(event);
-        if (event.key !== "Enter") return;
+        if (!isEnter(event)) return;
         event.preventDefault();
         save(field.value);
       }}
@@ -289,7 +288,7 @@ function AddTask({
       }}
       onChange={(event) => setTitle(event.target.value)}
       onKeyDown={(event) => {
-        if (event.key === "Enter") void add();
+        if (isEnter(event)) void add();
         onEscape(() => {
           setTitle("");
           onClose();

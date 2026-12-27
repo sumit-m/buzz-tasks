@@ -386,3 +386,63 @@ test("a task's link says which channel; direct messages have none", async () => 
   relay.channelType = "dm";
   await expect(agent("bo")("list")).rejects.toThrow("Direct messages");
 });
+
+/** Seconds of a moment that many days from now, on the minute. */
+const inDays = (days: number) =>
+  Math.floor((Date.now() + days * 86_400_000) / 60_000) * 60;
+const isoOf = (seconds: number) => new Date(seconds * 1000).toISOString();
+
+test("an agent told to start later sets a timer and says so", async () => {
+  const { agent, person, relay } = channel();
+  const [bo, mia] = [agent("bo"), agent("mia")];
+  const board = await person("adam");
+  const start = inDays(3);
+  await mia("add", {
+    title: "Write the weekly report",
+    assigned_to: ["bo", "adam"],
+    start: isoOf(start),
+  });
+  const said = () => relay.messages().map(({ content }) => content);
+  // The person as for any task, the agent with what to do.
+  expect(said().filter((text) => text.includes("I assigned you"))).toEqual([
+    expect.stringMatching(/^@Adam I assigned you #1: .*\n\S+$/),
+    expect.stringMatching(/^@Bo I assigned you #1: .*\n\S+\n\nDon't start yet/),
+  ]);
+  expect(await bo("list")).toContain("starts ");
+  // Buzz Desktop's timers take seconds, so agents needn't work them out.
+  const left = (text: string) => Number(/in (\d+) seconds/.exec(text)?.[1]);
+  const now = Math.floor(Date.now() / 1000);
+  for (const text of [
+    await bo("show", { task: "1" }),
+    await bo("edit", { task: "1", scheduled: true }),
+  ])
+    expect(Math.abs(now + left(text) - start)).toBeLessThan(5);
+  await vi.waitFor(() =>
+    expect(only(board)).toMatchObject({
+      start,
+      scheduled: [{ by: "bo", for: start }],
+    }),
+  );
+  // Another date: the timer is for the old one, and the agent hears of it.
+  await mia("edit", { task: "1", start: isoOf(inDays(4)) });
+  expect(said().at(-1)).toMatch(/^@Bo #1 now starts on .* instead of /);
+  expect(await mia("show", { task: "1" })).not.toContain("Timers set by");
+  await mia("edit", { task: "1", clear: ["start"] });
+  expect(said().at(-1)).toMatch(/^@Bo #1 no longer has a start date/);
+});
+
+test("a start date is announced, and not after the due date", async () => {
+  const { agent } = channel();
+  const mia = agent("mia");
+  const task = { title: "Renew the certificate", assigned_to: ["bo"] };
+  await expect(
+    mia("add", { ...task, start: "2027-02-01", without_notifying: true }),
+  ).rejects.toThrow("always announced");
+  await expect(
+    mia("add", { ...task, start: "2027-02-01", due: "2027-01-31" }),
+  ).rejects.toThrow("after the due date");
+  await expect(mia("add", { ...task, start: "soon" })).rejects.toThrow(
+    "Can't read the start date",
+  );
+  expect(await mia("list")).toContain("No tasks like that.");
+});

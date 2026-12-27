@@ -46,7 +46,7 @@ export function taskIn(link: string): Required<Place> | undefined {
   return place?.task ? { channel: place.channel, task: place.task } : undefined;
 }
 
-const ABOUT = /^(?:@(.+) I assigned you )?#\d+: .*\n(\S+)$/;
+const ABOUT = /^(?:@(.+) I assigned you )?#\d+: .*\n(\S+)(?:\n\n([\s\S]+))?$/;
 
 /** Starts a task's chat: it says which task without the plugin too. */
 export const chatMessage = (
@@ -54,13 +54,78 @@ export const chatMessage = (
   channel: string,
 ) => `#${task.number}: ${task.title}\n${linkTo({ channel, task: task.id })}`;
 
+const called = (names: readonly string[]) =>
+  names.map((name) => `@${name}`).join(" ");
 /** Reads well without the plugin, and to an agent. */
 export const assignedMessage = (
   names: readonly string[],
   task: Pick<Task, "number" | "title" | "id">,
   channel: string,
+) => `${called(names)} I assigned you ${chatMessage(task, channel)}`;
+
+type Numbered = Pick<Task, "number" | "id">;
+const at = ({ id }: Numbered, channel: string) => linkTo({ channel, task: id });
+
+/** For agents anywhere: in words, and in UTC, which their timers use. */
+export function momentText(seconds: number): string {
+  const moment = new Date(seconds * 1000);
+  const written = (timeZone?: string) => ({
+    day: moment.toLocaleDateString("en-GB", {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+      timeZone,
+    }),
+    clock: moment.toLocaleTimeString("en-GB", {
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone,
+    }),
+  });
+  const [here, utc] = [written(), written("UTC")];
+  if (here.day !== utc.day)
+    return `${here.day} at ${here.clock} (${utc.day} at ${utc.clock} UTC)`;
+  return here.clock === utc.clock
+    ? `${here.day} at ${here.clock} UTC`
+    : `${here.day} at ${here.clock} (${utc.clock} UTC)`;
+}
+
+const LATER =
+  "Set a timer for that time now, then mark the task as scheduled. When the timer goes off, read the task again: if it's still assigned to you and not finished, do it and answer in the task's chat. Otherwise leave it alone.";
+/** What an agent has to do about a task that starts later. */
+export const startsLater = (start: number) =>
+  `Don't start yet. This task starts on ${momentText(start)}. ${LATER}`;
+
+/** Tells agents that a task they have starts at another time than `was`. */
+export function startMessage(
+  names: readonly string[],
+  task: Numbered & Readonly<{ start: number | undefined }>,
+  was: number | undefined,
+  now: number,
+  channel: string,
+): string {
+  const { number, start } = task;
+  const then = was === undefined ? "" : momentText(was);
+  const text =
+    start === undefined
+      ? `#${number} no longer has a start date. Delete your timer and start now.`
+      : start > now
+        ? then
+          ? `#${number} now starts on ${momentText(start)} instead of ${then}. Move your timer to the new time, then mark the task as scheduled again.`
+          : `#${number} now has a start date. ${startsLater(start)}`
+        : was !== undefined && was <= now
+          ? `#${number} should have started on ${then}. Start it now. If you still have a timer for it, delete it.`
+          : `Start #${number} now${then && ` instead of on ${then}`}. If you set a timer for it, delete it.`;
+  return `${called(names)} ${text}\n${at(task, channel)}`;
+}
+/** Asks agents again that haven't said they set a timer. */
+export const againMessage = (
+  names: readonly string[],
+  task: Numbered & Readonly<{ start: number }>,
+  channel: string,
 ) =>
-  `${names.map((name) => `@${name}`).join(" ")} I assigned you ${chatMessage(task, channel)}`;
+  `${called(names)} #${task.number} starts on ${momentText(task.start)}, but it isn't marked as scheduled yet. Make sure you have a timer for that time, then mark the task as scheduled.\n${at(task, channel)}`;
 
 /** Asks whom a task waits for. */
 export const waitingMessage = (
@@ -81,12 +146,19 @@ export const waitedMessage = (
   `@${name} #${number} isn't waiting any more, so it can go on. It waited for: ${reason}\n${linkTo({ channel, task: id })}`;
 
 /** The task a message is about, when it is nothing but its link, starts its
- * chat or tells people they were assigned it; `told` are their names. */
-export function messageTask(
-  content: string,
-): Readonly<{ task: Required<Place>; told: readonly string[] }> | undefined {
+ * chat or tells people they were assigned it; `told` are their names, `more`
+ * is what else agents were told. */
+export function messageTask(content: string):
+  | Readonly<{
+      task: Required<Place>;
+      told: readonly string[];
+      more: string | undefined;
+    }>
+  | undefined {
   const text = content.trim();
   const about = ABOUT.exec(text);
   const task = taskIn(about?.[2] ?? text.replace(/^<(\S+)>$/, "$1"));
-  return task && { task, told: about?.[1]?.split(" @") ?? [] };
+  const [told, more] = [about?.[1]?.split(" @") ?? [], about?.[3]];
+  // Someone's own words below a link aren't ours to draw.
+  return task && (told.length || !more) ? { task, told, more } : undefined;
 }

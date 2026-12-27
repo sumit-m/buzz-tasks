@@ -2,11 +2,15 @@
  * pages and for agents alike. */
 import type { Board } from "./board.ts";
 import {
+  againMessage,
   assignedMessage,
   chatMessage,
+  startMessage,
+  startsLater,
   waitedMessage,
   waitingMessage,
 } from "./links.ts";
+import { isUnstarted, seconds, withoutTimer } from "./start.ts";
 import type { Task, Waiting } from "./task.ts";
 
 /** Posts in the channel, or in the thread below `root`, and gives the
@@ -44,7 +48,7 @@ export async function chatOf(
     : newChat(board, channel, task, post);
 }
 
-type Told = Readonly<{ pubkey: string; handle: string }>;
+type Told = Readonly<{ pubkey: string; handle: string; agent: boolean }>;
 
 /** Tells people something in the task's chat, and gives the message's id. An
  * agent answers where it was told, so never in the channel, unless that is a
@@ -66,26 +70,94 @@ export async function tell(
       });
 }
 
-/** Tells people that the task is theirs. */
-export const tellAssigned = (
+const handles = (people: readonly Told[]) => people.map(({ handle }) => handle);
+
+/** Tells people that the task is theirs, and agents when to start on it. */
+export async function tellAssigned(
   board: Board,
   channel: string,
   task: Task,
   people: readonly Told[],
+  post: Post,
+): Promise<void> {
+  const { start = 0 } = task;
+  const later = start > seconds() && isUnstarted(task, board.snapshot().lanes);
+  const waits = later ? people.filter(({ agent }) => agent) : [];
+  const rest = people.filter((one) => !waits.includes(one));
+  // Started once for both messages, or each could start its own.
+  const chatting =
+    waits.length && rest.length && !board.snapshot().solo
+      ? { ...task, thread: await chatOf(board, channel, task, post) }
+      : task;
+  for (const [some, more] of [
+    [rest, ""],
+    [waits, `\n\n${startsLater(start)}`],
+  ] as const)
+    if (some.length)
+      await tell(
+        board,
+        channel,
+        chatting,
+        some,
+        `${assignedMessage(handles(some), task, channel)}${more}`,
+        post,
+      );
+}
+
+/** Agents that a new start date concerns: those that had the task before and
+ * haven't begun it. */
+export const startConcerns = (
+  board: Board,
+  before: Pick<Task, "assignees" | "start">,
+  after: Task,
+  isAgent: (pubkey: string) => boolean,
+) =>
+  before.start !== after.start && isUnstarted(after, board.snapshot().lanes)
+    ? after.assignees.filter(
+        (pubkey) => isAgent(pubkey) && before.assignees.includes(pubkey),
+      )
+    : [];
+
+export const tellStart = (
+  board: Board,
+  channel: string,
+  task: Task,
+  before: Pick<Task, "start">,
+  agents: readonly Told[],
   post: Post,
 ) =>
   tell(
     board,
     channel,
     task,
-    people,
-    assignedMessage(
-      people.map(({ handle }) => handle),
-      task,
-      channel,
-    ),
+    agents,
+    startMessage(handles(agents), task, before.start, seconds(), channel),
     post,
   );
+
+/** Asks those agents again that have no timer yet. */
+export async function askAgain(
+  board: Board,
+  channel: string,
+  task: Task,
+  people: readonly Told[],
+  post: Post,
+): Promise<void> {
+  const { start } = task;
+  const missing = withoutTimer(task, (pubkey) =>
+    people.some((one) => one.agent && one.pubkey === pubkey),
+  );
+  const asked = people.filter(({ pubkey }) => missing.includes(pubkey));
+  if (start === undefined || !asked.length) return;
+  await tell(
+    board,
+    channel,
+    task,
+    asked,
+    againMessage(handles(asked), { ...task, start }, channel),
+    post,
+  );
+}
 
 /** Whom a change to what a task waits for concerns, other than `viewer` who
  * made it: the one it waits for now, or, once that is over, whoever asked. */

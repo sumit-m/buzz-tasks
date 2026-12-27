@@ -36,6 +36,9 @@ export type Waiting = Readonly<{
   by: string;
 }>;
 
+/** An agent's word that it set a timer, for the start date it was then. */
+export type Timer = Readonly<{ by: string; for: number }>;
+
 /** What a person or agent sets. */
 export type TaskFields = Readonly<{
   title: string;
@@ -48,6 +51,11 @@ export type TaskFields = Readonly<{
   priority: Priority;
   /** `YYYY-MM-DD`, a day with no time zone. */
   due: string | undefined;
+  /** When work should start, in seconds; its agents set timers for it. */
+  start: number | undefined;
+  /** When its agents were last told of the start date. */
+  asked: number | undefined;
+  scheduled: readonly Timer[];
   labels: readonly string[];
   module: string | undefined;
   assignees: readonly string[];
@@ -89,6 +97,9 @@ export const NEW_TASK: TaskFields = {
   kind: "task",
   priority: "none",
   due: undefined,
+  start: undefined,
+  asked: undefined,
+  scheduled: [],
   labels: [],
   module: undefined,
   assignees: [],
@@ -159,6 +170,13 @@ export function taskOf(event: RelayEvent): Task | undefined {
     kind: oneOf(KINDS, ours.kind, "task"),
     priority: oneOf(PRIORITIES, ours.priority, "none"),
     due: /^\d{4}-\d{2}-\d{2}$/.test(due) ? due : undefined,
+    start: time(ours.start),
+    asked: time(ours.asked),
+    scheduled: list(ours.scheduled).flatMap((timer) =>
+      isObject(timer) && text(timer.by) && time(timer.for)
+        ? [{ by: text(timer.by), for: time(timer.for) as number }]
+        : [],
+    ),
     labels: list(ours.labels).filter((id) => typeof id === "string"),
     module: optional(ours.module),
     assignees: people(content)
@@ -233,6 +251,9 @@ export function taskSnapshot(
     kind: task.kind,
     priority: task.priority,
     due: task.due,
+    start: task.start,
+    asked: task.asked,
+    scheduled: task.scheduled.length ? task.scheduled : undefined,
     labels: task.labels,
     module: task.module,
     doneWhen: task.doneWhen.trim() || undefined,
@@ -286,16 +307,25 @@ export function taskSnapshot(
   };
 }
 
-const SETS = ["labels", "assignees", "links", "refs", "files"] as const;
+const SETS = [
+  "labels",
+  "assignees",
+  "links",
+  "refs",
+  "files",
+  "scheduled",
+] as const;
 /** What tells one of a set from another. */
-const mark = (one: string | Relation | Ref | TaskFile) =>
+const mark = (one: string | Relation | Ref | TaskFile | Timer) =>
   typeof one === "string"
     ? one
-    : "key" in one
-      ? one.key
-      : "hash" in one
-        ? `${one.hash} ${one.name}`
-        : `${one.kind} ${one.task}`;
+    : "by" in one
+      ? `${one.by} ${one.for}`
+      : "key" in one
+        ? one.key
+        : "hash" in one
+          ? `${one.hash} ${one.name}`
+          : `${one.kind} ${one.task}`;
 const same = (a: unknown, b: unknown) =>
   JSON.stringify(a) === JSON.stringify(b);
 
@@ -322,8 +352,9 @@ export function rebase(
       continue;
     }
     if (!set) {
-      // Of two who move a task within its lane, the later one wins.
-      if (field !== "order") clashes.push(field);
+      // Of two who move a task within its lane, or ask its agents, the later
+      // one wins.
+      if (field !== "order" && field !== "asked") clashes.push(field);
       continue;
     }
     const wanted = changes[set] ?? [];

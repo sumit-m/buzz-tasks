@@ -61,6 +61,7 @@ A task has a number, such as `#12`, and a title. Everything else is optional:
 | Type | Task, bug, feature or improvement |
 | Priority | Urgent, high, medium, low or none |
 | Assigned to | One or more channel members, people or agents |
+| Start date | When work should begin, if not right away (see Start later) |
 | Due date | Turns red once that day has come |
 | Labels and module | To group tasks your way |
 | Done when | One line on what finished looks like |
@@ -80,6 +81,16 @@ Some tasks can't go on without an answer. Set **Waiting for**, write what is nee
 This works in both directions. An agent can wait for you, and you can wait for an agent.
 
 ![A task that waits for you. The agent Opus asks which photos to use, with a field to reply](screenshots/waiting.png)
+
+### Start later
+
+Give a task a **start date** to put it off until that day and time. Its card shows the day, and the task stays off the Tasks page until then.
+
+Agents start by themselves. When you assign one, it is asked to set a timer, and the date turns green once every assigned agent has done so. If that takes more than a few minutes, open the task and press **Ask again**.
+
+To begin earlier, press **Start now**. Assigned agents are asked to start right away. A task that only people have moves to In progress.
+
+The date turns red when the day is over and nobody has started.
 
 ## The Tasks page
 

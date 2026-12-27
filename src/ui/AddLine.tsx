@@ -9,7 +9,7 @@ import {
 } from "./homeParts.tsx";
 import { setHomeView, useHomeView } from "./homes.ts";
 import { Icon } from "./icons.tsx";
-import { onEscape } from "./page.tsx";
+import { isEnter, onEscape } from "./page.tsx";
 import { Menu, MenuItem } from "./popover.tsx";
 
 /** The channels one may add to, by name with Solo chats last, and the one last
@@ -106,7 +106,7 @@ export function AddLine() {
         aria-label="Add something to do"
         onChange={(event) => setTitle(event.target.value)}
         onKeyDown={(event) => {
-          if (event.key === "Enter") void add();
+          if (isEnter(event)) void add();
           onEscape(() => {
             setTitle("");
             field.current?.blur();

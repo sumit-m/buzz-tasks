@@ -1,9 +1,10 @@
 /** New task, Permissions and the question before deleting a task. */
 import * as React from "react";
 import type { DeletedTask } from "../board.ts";
-import { dayLabel, dayOf } from "../dates.ts";
+import { dayLabel, dayOf, momentLabel } from "../dates.ts";
 import { ACTIONS, type Action, type Audience } from "../roles.ts";
 import { laneFor } from "../settings.ts";
+import { seconds } from "../start.ts";
 import { NEW_TASK, type Task, type TaskFields } from "../task.ts";
 import {
   DueChoices,
@@ -14,6 +15,7 @@ import {
   PeopleChoices,
   PriorityChoices,
   quietLabel,
+  StartChoices,
 } from "./choices.tsx";
 import {
   Icon,
@@ -25,13 +27,14 @@ import {
   PriorityMark,
 } from "./icons.tsx";
 import {
+  isEnter,
   messageOf,
   UNDO_MS,
   useChanges,
   useMembers,
   usePage,
 } from "./page.tsx";
-import { Face } from "./parts.tsx";
+import { Face, LabelDot } from "./parts.tsx";
 import { Menu } from "./popover.tsx";
 
 const Title = ({ children, icon }: { children: string; icon: IconName }) => (
@@ -41,6 +44,8 @@ const Title = ({ children, icon }: { children: string; icon: IconName }) => (
   </span>
 );
 
+/** For what its icon says; the name shows on hover. */
+const ICON_PILL = "cht-pill cht-unset cht-icon-pill";
 /** All fields stay on one row: long names give way first, then other values,
  * and a field not set keeps its name. */
 const pillFor = (value: string | undefined) =>
@@ -91,8 +96,12 @@ export function NewTask({
   const add = async () => {
     setSaving(true);
     const added = await attempt(async () => {
-      const made = await board.addTask({ ...task, lane: lane.id });
-      if (!quietly) tell(made, made.assignees);
+      const made = await board.addTask({
+        ...task,
+        lane: lane.id,
+        ...(task.start && { asked: seconds() }),
+      });
+      if (!quietly || task.start) tell(made, made.assignees);
       if (more) ui.toast({ message: `#${made.number} added.` });
       else openTask(made.id);
     });
@@ -138,8 +147,7 @@ export function NewTask({
           className="cht-new-title"
           onChange={(event) => set({ title: event.target.value })}
           onKeyDown={(event) => {
-            if (event.key === "Enter" && task.title.trim() && !saving)
-              void add();
+            if (isEnter(event) && task.title.trim() && !saving) void add();
           }}
           placeholder="Title"
           ref={title}
@@ -155,7 +163,9 @@ export function NewTask({
         {into ? <div className="cht-pills">{into}</div> : null}
         <div className="cht-pills">
           <Menu
-            className={pillFor(lane.name)}
+            className={
+              lane.name.length > 12 ? pillFor(lane.name) : "cht-pill cht-unset"
+            }
             label={`Lane: ${lane.name}`}
             trigger={
               <>
@@ -167,7 +177,7 @@ export function NewTask({
             <LaneChoices onChange={(id) => set({ lane: id })} value={lane.id} />
           </Menu>
           <Menu
-            className={first ? "cht-pill cht-named" : "cht-pill cht-unset"}
+            className={pillFor(first && person(first).name)}
             label="Assigned to"
             trigger={
               first ? (
@@ -193,14 +203,10 @@ export function NewTask({
             />
           </Menu>
           <Menu
-            className="cht-pill"
+            className={ICON_PILL}
+            hint
             label={`Type: ${KIND_NAME[task.kind]}`}
-            trigger={
-              <>
-                <KindMark kind={task.kind} size={14} />
-                <span className="cht-cut">{KIND_NAME[task.kind]}</span>
-              </>
-            }
+            trigger={<KindMark kind={task.kind} size={14} />}
           >
             <KindChoices
               onChoose={(kind) => set({ kind })}
@@ -208,18 +214,10 @@ export function NewTask({
             />
           </Menu>
           <Menu
-            className="cht-pill"
+            className={ICON_PILL}
+            hint
             label={`Priority: ${PRIORITY_NAME[task.priority]}`}
-            trigger={
-              <>
-                <PriorityMark priority={task.priority} size={14} />
-                <span className="cht-cut">
-                  {task.priority === "none"
-                    ? "Priority"
-                    : PRIORITY_NAME[task.priority]}
-                </span>
-              </>
-            }
+            trigger={<PriorityMark priority={task.priority} size={14} />}
           >
             <PriorityChoices
               onChoose={(priority) => set({ priority })}
@@ -227,17 +225,22 @@ export function NewTask({
             />
           </Menu>
           <Menu
-            className={pillFor(label?.name)}
+            className={label ? pillFor(label.name) : ICON_PILL}
+            hint
             label="Labels"
             trigger={
-              <>
+              label ? (
+                <>
+                  <LabelDot color={label.color} />
+                  <span className="cht-cut">
+                    {task.labels.length > 1
+                      ? `${task.labels.length} labels`
+                      : label.name}
+                  </span>
+                </>
+              ) : (
                 <Icon name="tag" size={14} />
-                <span className="cht-cut">
-                  {task.labels.length > 1
-                    ? `${task.labels.length} labels`
-                    : (label?.name ?? "Labels")}
-                </span>
-              </>
+              )
             }
           >
             <LabelChoices
@@ -246,12 +249,13 @@ export function NewTask({
             />
           </Menu>
           <Menu
-            className={pillFor(module?.name)}
+            className={module ? pillFor(module.name) : ICON_PILL}
+            hint
             label="Module"
             trigger={
               <>
                 <Icon name="module" size={14} />
-                <span className="cht-cut">{module?.name ?? "Module"}</span>
+                {module ? <span className="cht-cut">{module.name}</span> : null}
               </>
             }
           >
@@ -261,7 +265,23 @@ export function NewTask({
             />
           </Menu>
           <Menu
-            className={pillFor(task.due)}
+            className="cht-pill cht-unset"
+            label="Start date"
+            trigger={
+              <>
+                <Icon name="clock" size={14} />
+                {task.start ? momentLabel(task.start, today) : "Start date"}
+              </>
+            }
+          >
+            <StartChoices
+              due={task.due}
+              onChange={(start) => set({ start })}
+              value={task.start}
+            />
+          </Menu>
+          <Menu
+            className="cht-pill cht-unset"
             label="Due date"
             trigger={
               <>
@@ -272,10 +292,14 @@ export function NewTask({
               </>
             }
           >
-            <DueChoices onChange={(due) => set({ due })} value={task.due} />
+            <DueChoices
+              from={task.start ? dayOf(new Date(task.start * 1000)) : undefined}
+              onChange={(due) => set({ due })}
+              value={task.due}
+            />
           </Menu>
         </div>
-        {others ? (
+        {others && !task.start ? (
           <ui.Checkbox
             checked={quietly}
             label={quietLabel(state)}

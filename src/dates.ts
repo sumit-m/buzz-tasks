@@ -39,9 +39,43 @@ export function dayLabel(day: string, today: string): string {
   if (day === today) return "Today";
   if (day === addDays(today, 1)) return "Tomorrow";
   if (day === addDays(today, -1)) return "Yesterday";
+  return dateLabel(day, today);
+}
+/** Never a word such as "Today", for what is read on other days too. */
+function dateLabel(day: string, today: string): string {
   return dateOf(day).toLocaleDateString(undefined, {
     day: "numeric",
     month: "short",
-    ...(day.slice(0, 4) === today.slice(0, 4) ? {} : { year: "numeric" }),
+    ...(isNear(day, today) ? {} : { year: "numeric" }),
   });
 }
+/** In January, "Dec 30" is the one just gone, and in December "Jan 5" the one
+ * to come. */
+const isNear = (day: string, today: string) =>
+  day.slice(0, 4) === today.slice(0, 4) ||
+  (day > addDays(today, -90) && day < addDays(today, 90));
+
+/** As the viewer writes it: `9:00`, `9 AM` or `2:30 PM`. */
+function clockLabel(seconds: number): string {
+  const at = new Date(seconds * 1000);
+  const { hour12 } = new Intl.DateTimeFormat(undefined, {
+    hour: "numeric",
+  }).resolvedOptions();
+  return at.toLocaleTimeString(undefined, {
+    hour: "numeric",
+    ...(hour12 && !at.getMinutes() ? {} : { minute: "2-digit" }),
+  });
+}
+export const momentLabel = (seconds: number, today: string) =>
+  `${dayLabel(dayOf(new Date(seconds * 1000)), today)}, ${clockLabel(seconds)}`;
+export const pastMoment = (seconds: number) =>
+  `${dateLabel(dayOf(new Date(seconds * 1000)), dayOf(new Date()))}, ${clockLabel(seconds)}`;
+
+/** `day` at `HH:MM` where the viewer is, in seconds. */
+export const momentAt = (day: string, clock: string) =>
+  Math.floor(new Date(`${day}T${clock}`).getTime() / 1000);
+export const clockOf = (seconds: number) => {
+  const at = new Date(seconds * 1000);
+  return `${pad(at.getHours())}:${pad(at.getMinutes())}`;
+};
+export const START_CLOCK = "09:00";

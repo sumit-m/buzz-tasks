@@ -2,6 +2,7 @@
  * viewer's own. */
 import { addDays } from "./dates.ts";
 import type { HomeTask } from "./home.ts";
+import { isPutOff } from "./start.ts";
 import { PRIORITIES } from "./task.ts";
 
 /** The first that fits is a task's group. */
@@ -63,6 +64,7 @@ const lastFinished = (a: HomeTask, b: HomeTask) =>
 
 export type Agenda = Readonly<Record<GroupName, readonly HomeTask[]>>;
 
+/** Those put off to a later day come with that day. */
 export function agendaOf(
   tasks: readonly HomeTask[],
   viewer: string,
@@ -71,7 +73,12 @@ export function agendaOf(
   const groups = Object.fromEntries(
     GROUPS.map((name) => [name, [] as HomeTask[]]),
   ) as Record<GroupName, HomeTask[]>;
-  for (const one of tasks) groups[groupOf(one, viewer, today)].push(one);
+  for (const one of tasks) {
+    const group = groupOf(one, viewer, today);
+    const unstarted = one.lane === "todo" || one.lane === "backlog";
+    if (group === "waiting" || !unstarted || !isPutOff(one.task.start, today))
+      groups[group].push(one);
+  }
   for (const name of GROUPS)
     groups[name].sort(
       name === "done"

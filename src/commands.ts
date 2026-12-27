@@ -5,10 +5,13 @@ import {
   chatOf,
   concerned,
   type Post,
+  startConcerns,
   tellAssigned,
+  tellStart,
   tellWaiting,
 } from "./chat.ts";
 import { type Item, itemsIn, mergedNotes, ticked } from "./checklist.ts";
+import { dayOf, momentAt, START_CLOCK } from "./dates.ts";
 import {
   MOST_FILES,
   nameIn,
@@ -31,6 +34,7 @@ import {
 } from "./relations.ts";
 import type { Action } from "./roles.ts";
 import { isUnfinished, laneFor, named, sameName } from "./settings.ts";
+import { isUnstarted, scheduledBy, seconds, withoutTimer } from "./start.ts";
 import {
   KINDS,
   NEW_TASK,
@@ -65,6 +69,7 @@ type Command = (desk: Desk, args: Args) => Promise<string>;
 export const EMPTIED = {
   notes: { notes: "" },
   due: { due: undefined },
+  start: { start: undefined, asked: undefined },
   labels: { labels: [] },
   module: { module: undefined },
   assigned_to: { assignees: [] },
@@ -140,6 +145,25 @@ function dayIn(value: string): string {
     throw new Error(`"${value}" isn't a day. Write it as 2026-12-31.`);
   return value;
 }
+
+const MOMENT =
+  /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?\s*(?:(Z|UTC)|([+-]\d{2}):?(\d{2}))?)?$/i;
+/** Without a zone it is a time where the agent runs. */
+function momentIn(value: string): number {
+  const [, day, clock = START_CLOCK, utc, hours, minutes] =
+    MOMENT.exec(value) ?? [];
+  const zone = utc ? "Z" : hours ? `${hours}:${minutes}` : "";
+  const moment = day && momentAt(dayIn(day), `${clock}${zone}`);
+  if (!moment)
+    throw new Error(
+      `Can't read the start date "${value}". Write it as 2026-12-31, which starts at 9:00, or with a time, as 2026-12-31T14:00Z.`,
+    );
+  return moment;
+}
+/** Timers in Buzz Desktop take no date, only how long to wait. */
+const secondsTo = (start: number) => start - seconds();
+const momentOf = (seconds: number) =>
+  `${new Date(seconds * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC`;
 
 const DOING: Partial<Record<Action, string>> = {
   addTasks: "add tasks",
@@ -294,12 +318,54 @@ async function waitingIn(desk: Desk, args: Args): Promise<Waiting | undefined> {
   return { person, reason: named(reason), by: desk.viewer };
 }
 
+/** What the call changes about when the task starts, and who has a timer. */
+function startIn(
+  { viewer }: Desk,
+  args: Args,
+  was: TaskFields,
+  now: Partial<TaskFields>,
+): Partial<TaskFields> {
+  const given = text(args, "start");
+  const start = given
+    ? momentIn(given)
+    : "start" in now
+      ? now.start
+      : was.start;
+  const { assignees = was.assignees } = now;
+  const due = "due" in now ? now.due : was.due;
+  const marks = args.scheduled === true;
+  if (start === undefined) {
+    if (marks)
+      throw new Error(
+        "This task has no start date, so there is nothing to schedule. Leave out scheduled.",
+      );
+    return {};
+  }
+  if (due && dayOf(new Date(start * 1000)) > due)
+    throw new Error(`The start date can't be after the due date (${due}).`);
+  if (args.without_notifying === true && (given || now.assignees))
+    throw new Error(
+      "Not saved: a task with a start date is always announced, so that its agents know to set a timer. Remove without_notifying and try again.",
+    );
+  if (marks && !assignees.includes(viewer))
+    throw new Error(
+      "You can't mark this task as scheduled, as it isn't assigned to you.",
+    );
+  const asks = start !== was.start || !!now.assignees;
+  return {
+    ...(given && { start }),
+    ...(asks && { asked: seconds() }),
+    ...(marks && {
+      scheduled: scheduledBy({ ...was, assignees, start }, viewer),
+    }),
+  };
+}
+
 /** The fields given, by their names in the channel. */
 async function fieldsIn(
   desk: Desk,
   args: Args,
-  was: Pick<Task, "files" | "links" | "notes" | "refs"> &
-    Partial<Pick<Task, "id">>,
+  was: TaskFields & Partial<Pick<Task, "id">>,
 ): Promise<Partial<TaskFields>> {
   const { labels, lanes, modules } = desk.board.snapshot();
   const cleared = (texts(args, "clear") ?? []).map((name) =>
@@ -332,7 +398,7 @@ async function fieldsIn(
     if (!ref) throw new Error(`"${address}" isn't a web address.`);
     return ref;
   });
-  return {
+  const changes: Partial<TaskFields> = {
     ...Object.assign(
       {},
       ...cleared.map((name) => EMPTIED[name as keyof typeof EMPTIED]),
@@ -375,6 +441,10 @@ async function fieldsIn(
       ],
     }),
     ...(typeof args.archived === "boolean" && { archived: args.archived }),
+  };
+  return {
+    ...changes,
+    ...startIn(desk, args, was, changes),
     ...(await filesIn(desk, args, was.files)),
   };
 }
@@ -389,6 +459,13 @@ const waitsFor = (
   name: (pubkey: string) => string,
 ) => `waiting for ${person ? `${name(person)}: ` : ""}${reason}`;
 
+const startsOf = (start: number, today: string) =>
+  start > seconds()
+    ? `starts ${momentOf(start)}`
+    : dayOf(new Date(start * 1000)) < today
+      ? `should have started ${momentOf(start)}`
+      : "";
+
 /** One task on one line. */
 function lineOf(
   { board, today }: Desk,
@@ -402,6 +479,7 @@ function lineOf(
     task.priority === "none" ? "" : task.priority,
     task.due ? `due ${task.due}` : "",
     task.due && task.due < today && isUnfinished(lane) ? "overdue" : "",
+    task.start && isUnstarted(task, lanes) ? startsOf(task.start, today) : "",
     blockedTasks(tasks, lanes).has(task.id) ? "blocked" : "",
     task.waiting ? (person ? waitsFor(task.waiting, person) : "waiting") : "",
     task.archived ? "archived" : "",
@@ -510,12 +588,24 @@ export const show: Command = async (desk, args) => {
     all: readonly Readonly<{ id: string; name: string }>[],
   ) => all.find((one) => one.id === id)?.name;
   const relations = relationsOf(task, tasks);
-  const lines: [string, string | undefined][] = [
+  const lines: [string, string | number | undefined][] = [
     ["Assigned to", task.assignees.map(person).join(", ") || "nobody"],
     [
       "Waiting for",
       waiting &&
         `${waiting.person ? `${person(waiting.person)}: ` : ""}${waiting.reason} (asked by ${person(waiting.by)})`,
+    ],
+    [
+      "Start date",
+      task.start &&
+        `${momentOf(task.start)}${task.start > seconds() ? `, in ${secondsTo(task.start)} seconds. Don't start before then.` : ""}`,
+    ],
+    [
+      "Timers set by",
+      task.scheduled
+        .filter((timer) => timer.for === task.start)
+        .map(({ by }) => person(by))
+        .join(", "),
     ],
     ["Done when", task.doneWhen],
     ["Why it's done", task.evidence],
@@ -602,9 +692,11 @@ async function tell(
   desk: Desk,
   args: Args,
   task: Task,
-  before: Pick<Task, "assignees" | "waiting">,
+  before: Pick<Task, "assignees" | "start" | "waiting">,
 ): Promise<string> {
   const { board, channel, post, viewer } = desk;
+  const isAgent = (pubkey: string) =>
+    board.snapshot().roster.get(pubkey) === "bot";
   const given =
     args.without_notifying === true
       ? []
@@ -613,14 +705,23 @@ async function tell(
         );
   const asked = concerned(before.waiting, task.waiting, viewer);
   const waits = asked && board.snapshot().roster.has(asked) ? asked : undefined;
-  if (!given.length && !waits) return "";
-  const names = await desk.names([...given, ...(waits ? [waits] : [])]);
+  const moved = startConcerns(board, before, task, isAgent).filter(
+    (pubkey) => pubkey !== viewer,
+  );
+  if (!given.length && !moved.length && !waits) return "";
+  const names = await desk.names([
+    ...given,
+    ...moved,
+    ...(waits ? [waits] : []),
+  ]);
   const toldOf = (pubkey: string) => ({
     pubkey,
     handle: names.get(pubkey) ?? pubkey.slice(0, 8),
+    agent: isAgent(pubkey),
   });
   const people = given.map(toldOf);
-  const everyone = [...people, ...(waits ? [toldOf(waits)] : [])];
+  const agents = moved.map(toldOf);
+  const everyone = [...people, ...agents, ...(waits ? [toldOf(waits)] : [])];
   const told = [...new Set(everyone.map(({ handle }) => handle))].join(", ");
   try {
     const { solo } = board.snapshot();
@@ -630,6 +731,8 @@ async function tell(
       : { ...task, thread: await chatOf(board, channel, task, post) };
     if (people.length)
       await tellAssigned(board, channel, chatting, people, post);
+    if (agents.length)
+      await tellStart(board, channel, chatting, before, agents, post);
     if (waits) {
       const who = toldOf(waits);
       await tellWaiting(board, channel, chatting, before.waiting, who, post);
@@ -638,6 +741,19 @@ async function tell(
   } catch {
     return `Saved, but the message to ${told} couldn't be sent.`;
   }
+}
+
+/** What an agent has to know about its own timer: that it needs one, or how
+ * long the one it says it set should run. */
+function aboutTimer({ board, viewer }: Desk, args: Args, task: Task): string {
+  const { number, start = 0 } = task;
+  if (start <= seconds() || !isUnstarted(task, board.snapshot().lanes))
+    return "";
+  if (args.scheduled === true)
+    return `#${number} starts in ${secondsTo(start)} seconds. If your timer counts seconds, make sure it has that many left.`;
+  return withoutTimer(task, (pubkey) => pubkey === viewer).length
+    ? `#${number} is assigned to you and starts on ${momentOf(start)}, in ${secondsTo(start)} seconds. Don't start yet: set a timer for that time, then mark it as scheduled.`
+    : "";
 }
 
 export const add: Command = async (desk, args) => {
@@ -650,7 +766,8 @@ export const add: Command = async (desk, args) => {
     `Added ${lineOf(desk, task)}`,
     linkTo({ channel: desk.channel, task: task.id }),
     filesLeft(args, task),
-    await tell(desk, args, task, { assignees: [], waiting: undefined }),
+    await tell(desk, args, task, NEW_TASK),
+    aboutTimer(desk, args, task),
   ]
     .filter(Boolean)
     .join("\n");
@@ -659,6 +776,7 @@ export const add: Command = async (desk, args) => {
 const FIELD: Partial<Record<keyof TaskFields, string>> = {
   kind: "type",
   doneWhen: "done when",
+  start: "start date",
   waiting: "waiting for",
 };
 /** Saves over what the agent last read of the task: what others changed since
@@ -707,7 +825,9 @@ async function save(
         ? modules.find(({ id }) => id === theirs.module)?.name
         : field === "waiting"
           ? theirs.waiting?.reason
-          : theirs[field];
+          : field === "start"
+            ? theirs.start && momentOf(theirs.start)
+            : theirs[field];
   throw new Error(
     [
       `Not saved: someone else changed #${theirs.number} since you read it. It now has:`,
@@ -732,6 +852,7 @@ export const edit: Command = async (desk, args) => {
     `Saved ${lineOf(desk, task)}`,
     filesLeft(args, task),
     await tell(desk, args, task, before),
+    aboutTimer(desk, args, task),
   ]
     .filter(Boolean)
     .join("\n");

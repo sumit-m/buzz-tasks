@@ -67,6 +67,9 @@ const fields = {
   type: choice(KINDS),
   priority: choice(PRIORITIES),
   due: text("A day, as 2026-12-31."),
+  start: text(
+    "When work should start, and not before: 2026-12-31, which starts at 9:00, or with a time, 2026-12-31T14:00Z. Assigned agents are asked to set a timer.",
+  ),
   labels: texts("Names of the channel's labels. Replaces those it has."),
   module: text("Its name."),
   assigned_to: texts(
@@ -129,7 +132,7 @@ function operation(
 export const OPERATIONS: readonly Operation[] = [
   operation(
     "list",
-    "List a channel's open tasks (number, lane, title, priority, due date, assignees). Filter to narrow.",
+    "List a channel's open tasks (number, lane, title, priority, dates, assignees). Filter to narrow.",
     {
       search: text("Words in the title or notes, or a number."),
       lane: text("Its name."),
@@ -182,6 +185,9 @@ export const OPERATIONS: readonly Operation[] = [
         items: choice(Object.keys(EMPTIED)),
         description: "Fields to empty.",
       },
+      scheduled: yes(
+        "true once you've set a timer for the task's start date. Don't use waiting_reason for that.",
+      ),
       archived: yes("true archives it, false brings it back."),
     },
     ["task"],

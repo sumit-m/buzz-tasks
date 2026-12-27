@@ -1,5 +1,6 @@
 /** A task's versions told as what changed from one to the next. */
 import { ticksBetween } from "./checklist.ts";
+import { pastMoment } from "./dates.ts";
 import { isSameFile, type TaskFile } from "./files.ts";
 import { addressOf, type Ref, type Relation } from "./relations.ts";
 import type { Task, TaskFields, Waiting } from "./task.ts";
@@ -17,6 +18,9 @@ export const RELATED = {
   blockedBy: "Blocked by",
   relates: "Relates to",
 } as const;
+
+const startOf = ({ start }: Task) =>
+  start === undefined ? undefined : pastMoment(start);
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
@@ -165,6 +169,15 @@ export function changesOf(
       after.module && names.module(after.module),
     ),
     ...set("due", "due date", before.due, after.due),
+    ...set("start", "start date", startOf(before), startOf(after)),
+    ...after.scheduled
+      .filter(
+        ({ by, for: at }) =>
+          !before.scheduled.some(
+            (timer) => timer.by === by && timer.for === at,
+          ),
+      )
+      .map((timer) => ({ text: `Set a timer for ${pastMoment(timer.for)}` })),
     ...added(
       "links",
       before.links,

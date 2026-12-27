@@ -6,7 +6,7 @@ import {
   withNewItem,
   withoutEmptyItem,
 } from "../checklist.ts";
-import { dayLabel } from "../dates.ts";
+import { dayLabel, momentLabel } from "../dates.ts";
 import { isFound } from "../filters.ts";
 import { changesOf, RELATED, refName } from "../history.ts";
 import {
@@ -17,6 +17,7 @@ import {
   unlinked,
 } from "../relations.ts";
 import { isUnfinished, laneFor } from "../settings.ts";
+import { type Deferred, isDeferred, seconds, startLine } from "../start.ts";
 import type { Task, TaskFields } from "../task.ts";
 import { Chat } from "./Chat.tsx";
 import { PeopleChoices } from "./choices.tsx";
@@ -32,6 +33,7 @@ import {
 } from "./icons.tsx";
 import {
   Hint,
+  isEnter,
   messageOf,
   onEscape,
   useChanges,
@@ -54,17 +56,21 @@ const FIELD_ICON: Record<FieldName, React.ReactNode> = {
   Type: <Icon name="type" />,
   Priority: <PriorityBars priority="high" />,
   Labels: <Icon name="tag" />,
+  "Start date": <Icon name="clock" />,
   "Due date": <Icon name="calendar" />,
   Module: <Icon name="module" />,
 };
 const None = () => <span className="cht-none">None</span>;
 
 function Field({
+  below,
   children,
   many = false,
   name,
   task,
 }: {
+  /** A line of its own, above the next field. */
+  below?: React.ReactNode;
   children: React.ReactNode;
   /** Several values, with a + to change them, rather than one to press. */
   many?: boolean;
@@ -73,8 +79,8 @@ function Field({
 }) {
   const may = useMayEdit(task);
   const choices = <FieldChoices field={name} task={task} />;
-  return (
-    <div className="cht-field">
+  const field = (
+    <div className="cht-field" data-below={below ? "" : undefined}>
       <span className="cht-field-name">
         {FIELD_ICON[name]}
         {name}
@@ -94,6 +100,70 @@ function Field({
           </Menu>
         ) : null}
       </span>
+    </div>
+  );
+  return below ? (
+    <>
+      {field}
+      {below}
+    </>
+  ) : (
+    field
+  );
+}
+
+/** Now, kept current for lines that change within minutes. */
+function useSeconds(): number {
+  const [now, setNow] = React.useState(seconds);
+  React.useEffect(() => {
+    const timer = setInterval(() => setNow(seconds()), 15_000);
+    return () => clearInterval(timer);
+  }, []);
+  return Math.max(now, seconds());
+}
+
+/** Whether the task's agents have a timer, and a way to start at once. */
+function StartLineOf({ task }: { task: Deferred }) {
+  const { viewer } = usePage();
+  const { person } = useMembers();
+  const { remind, startNow } = useChanges();
+  const may = useMayEdit(task);
+  const now = useSeconds();
+  const { again, look, starting, text } = startLine(
+    task,
+    {
+      isAgent: (pubkey) => person(pubkey).agent,
+      name: (pubkey) => (pubkey === viewer ? undefined : person(pubkey).name),
+    },
+    now,
+  );
+  return (
+    <div className="cht-start">
+      <span className="cht-start-text" data-start={look}>
+        {text}
+        {again && may ? (
+          <>
+            {" "}
+            <button
+              className="cht-again"
+              onClick={() => void remind(task)}
+              type="button"
+            >
+              Ask again
+            </button>
+          </>
+        ) : null}
+      </span>
+      {may && !starting ? (
+        <button
+          className="cht-control"
+          onClick={() => void startNow(task)}
+          type="button"
+        >
+          <Icon name="play" size={14} />
+          Start now
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -170,14 +240,13 @@ function Text({
         over.current = task;
       }}
       onKeyDown={(event) => {
-        if (event.nativeEvent.isComposing) return;
         const field = event.currentTarget;
         // The panel has the focus next, for another Escape to close it.
         const leave = () => field.closest("aside")?.focus();
-        if (event.key === "Enter" && (lines === "one" || event.ctrlKey)) {
+        if (isEnter(event) && (lines === "one" || event.ctrlKey)) {
           event.preventDefault();
           leave();
-        } else if (event.key === "Enter" && !event.shiftKey) {
+        } else if (isEnter(event) && !event.shiftKey) {
           const { selectionEnd, selectionStart, value } = field;
           const next =
             selectionStart === selectionEnd && onEnter(value, selectionStart);
@@ -925,6 +994,20 @@ function Details({
             ))
           : null}
       </Field>
+      <Field
+        below={
+          isDeferred(task, state.lanes) ? <StartLineOf task={task} /> : null
+        }
+        name="Start date"
+        task={task}
+      >
+        {task.start ? (
+          <>
+            <Icon name="clock" />
+            {momentLabel(task.start, today)}
+          </>
+        ) : null}
+      </Field>
       <Field name="Due date" task={task}>
         {task.due ? (
           <>
@@ -972,7 +1055,7 @@ function Details({
 
 function History({ task }: { task: Task }) {
   const { board, session } = usePage();
-  const { edit, tell } = useChanges();
+  const { edit, setStart, tell } = useChanges();
   const names = useNames();
   const may = useMayEdit(task);
   const [read, setRead] =
@@ -1002,6 +1085,7 @@ function History({ task }: { task: Task }) {
     .filter(({ changes }) => changes.length)
     .reverse();
   const putBack = async (then: Task, field: keyof TaskFields) => {
+    if (field === "start") return void setStart(task, then.start);
     const saved = await edit(task, { [field]: then[field] });
     if (saved && field === "assignees")
       tell(

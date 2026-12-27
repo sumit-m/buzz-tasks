@@ -4,8 +4,15 @@ import { itemsIn } from "../checklist.ts";
 import { dayLabel } from "../dates.ts";
 import type { Label, Lanes } from "../settings.ts";
 import { isUnfinished, laneFor } from "../settings.ts";
+import {
+  isDeferred,
+  type Look,
+  lookOf,
+  startHint,
+  startText,
+} from "../start.ts";
 import type { Task } from "../task.ts";
-import { Icon } from "./icons.tsx";
+import { Icon, type IconName } from "./icons.tsx";
 import { Hint, type Person, useMembers, usePage } from "./page.tsx";
 import type { CardField } from "./view.ts";
 
@@ -93,6 +100,43 @@ export function DueChip({ task }: { task: Task }) {
   );
 }
 
+const START_ICON: Record<Look, IconName> = {
+  missed: "clockAlert",
+  plain: "clock",
+  set: "clockCheck",
+  unset: "clockAsk",
+};
+/** When an unstarted task starts, in color whether its agents have a timer. */
+export function StartChip({
+  lanes,
+  person,
+  task,
+  today,
+}: {
+  lanes: Lanes;
+  person(pubkey: string): Person;
+  task: Task;
+  today: string;
+}) {
+  if (!isDeferred(task, lanes)) return null;
+  const isAgent = (pubkey: string) => person(pubkey).agent;
+  const look = lookOf(task, isAgent, today);
+  return (
+    <Hint
+      text={startHint(task, isAgent, (pubkey) => person(pubkey).name, today)}
+    >
+      <span
+        className="cht-chip"
+        data-late={look === "missed" || undefined}
+        data-start={look}
+      >
+        <Icon name={START_ICON[look]} size={12} />
+        {startText(task, today)}
+      </span>
+    </Hint>
+  );
+}
+
 /** Whether `task` can't go on without the viewer. */
 export function useWaitsForMe(): (task: Task) => boolean {
   const { state, viewer } = usePage();
@@ -157,7 +201,8 @@ export function Chips({
   hidden?: readonly CardField[];
   task: Task;
 }) {
-  const { blocked, state } = usePage();
+  const { blocked, state, today } = usePage();
+  const { person } = useMembers();
   const shows = (field: CardField) => !hidden.includes(field);
   const labels = state.labels.filter(
     ({ id }) => shows("labels") && task.labels.includes(id),
@@ -167,11 +212,20 @@ export function Chips({
   );
   const [first] = labels;
   const due = shows("due") && !!task.due;
+  const starts = shows("start") && isDeferred(task, state.lanes);
   const waits = blocked.has(task.id);
   const { all, done } = useChecklist(task);
   const checklist = shows("checklist") && all > 0;
   const files = shows("files") ? task.files.length : 0;
-  if (!due && !checklist && !labels.length && !module && !files && !waits)
+  if (
+    !due &&
+    !starts &&
+    !checklist &&
+    !labels.length &&
+    !module &&
+    !files &&
+    !waits
+  )
     return null;
   return (
     <span className="cht-chips">
@@ -182,6 +236,14 @@ export function Chips({
             <span>Blocked</span>
           </span>
         </Hint>
+      ) : null}
+      {starts ? (
+        <StartChip
+          lanes={state.lanes}
+          person={person}
+          task={task}
+          today={today}
+        />
       ) : null}
       {due ? <DueChip task={task} /> : null}
       {checklist ? (

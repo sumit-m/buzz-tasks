@@ -5,9 +5,13 @@ import type { BoardState } from "../board.ts";
 import {
   addDays,
   addMonths,
+  clockOf,
+  dayOf,
   longDay,
+  momentAt,
   monthDays,
   monthLabel,
+  START_CLOCK,
   WEEKDAYS,
 } from "../dates.ts";
 import { toggled } from "../filters.ts";
@@ -19,6 +23,7 @@ import {
   type Module,
   sameName,
 } from "../settings.ts";
+import { isDeferred, seconds } from "../start.ts";
 import {
   KINDS,
   type Kind,
@@ -34,7 +39,7 @@ import {
   PRIORITY_NAME,
   PriorityMark,
 } from "./icons.tsx";
-import { useChanges, useMembers, usePage } from "./page.tsx";
+import { isEnter, useChanges, useMembers, usePage } from "./page.tsx";
 import { Face, LabelDot } from "./parts.tsx";
 import { MenuItem, MenuLine, MenuTitle, useCloseMenu } from "./popover.tsx";
 
@@ -118,7 +123,7 @@ const Search = ({
     className={className}
     onChange={(event) => onChange(event.target.value)}
     onKeyDown={(event) => {
-      if (event.key !== "Enter") return;
+      if (!isEnter(event)) return;
       event.preventDefault();
       onEnter?.();
     }}
@@ -198,10 +203,12 @@ export function AssignChoices({ task }: { task: Task }) {
   const { state, ui } = usePage();
   const { edit, tell } = useChanges();
   const [quietly, setQuietly] = React.useState(false);
+  // Its agents have to hear of it to set their timers.
+  const deferred = isDeferred(task, state.lanes);
   const before = React.useRef(task.assignees);
   const latest = React.useRef(() => {});
   latest.current = () => {
-    if (!quietly)
+    if (!quietly || deferred)
       tell(
         task,
         task.assignees.filter((one) => !before.current.includes(one)),
@@ -211,17 +218,23 @@ export function AssignChoices({ task }: { task: Task }) {
   return (
     <>
       <PeopleChoices
-        onChange={(assignees) => void edit(task, { assignees })}
+        onChange={(assignees) =>
+          void edit(task, { assignees, ...(deferred && { asked: seconds() }) })
+        }
         value={task.assignees}
       />
-      <MenuLine />
-      <div className="cht-box">
-        <ui.Checkbox
-          checked={quietly}
-          label={quietLabel(state)}
-          onCheckedChange={setQuietly}
-        />
-      </div>
+      {deferred ? null : (
+        <>
+          <MenuLine />
+          <div className="cht-box">
+            <ui.Checkbox
+              checked={quietly}
+              label={quietLabel(state)}
+              onCheckedChange={setQuietly}
+            />
+          </div>
+        </>
+      )}
     </>
   );
 }
@@ -578,7 +591,14 @@ export const DuePeriods = ({ onChange, value }: Choices<Due>) =>
     </MenuItem>
   ));
 
-export function DueChoices({ onChange, value }: Choice<string | undefined>) {
+export function DueChoices({
+  from,
+  onChange,
+  value,
+}: Choice<string | undefined> & {
+  /** The day the task starts, which it can't be due before. */
+  from?: string | undefined;
+}) {
   const { today } = usePage();
   const close = useCloseMenu();
   const choose = (day: string | undefined) => {
@@ -591,6 +611,7 @@ export function DueChoices({ onChange, value }: Choice<string | undefined>) {
         {SOON.map(([name, days]) => (
           <button
             className="cht-control"
+            disabled={!!from && addDays(today, days) < from}
             key={name}
             onClick={() => choose(addDays(today, days))}
             type="button"
@@ -599,7 +620,7 @@ export function DueChoices({ onChange, value }: Choice<string | undefined>) {
           </button>
         ))}
       </div>
-      <Calendar onChoose={choose} today={today} value={value} />
+      <Calendar from={from} onChoose={choose} today={today} value={value} />
       {value ? (
         <button
           className="cht-plain"
@@ -613,6 +634,81 @@ export function DueChoices({ onChange, value }: Choice<string | undefined>) {
   );
 }
 
+/** A day and a time, both kept open to change; `due` is the last day. */
+export function StartChoices({
+  due,
+  onChange,
+  value,
+}: Choice<number | undefined> & { due: string | undefined }) {
+  const { today } = usePage();
+  const day = value === undefined ? undefined : dayOf(new Date(value * 1000));
+  const [clock, setClock] = React.useState(
+    value === undefined ? START_CLOCK : clockOf(value),
+  );
+  return (
+    <div className="cht-due">
+      <div className="cht-soon">
+        {SOON.slice(1).map(([name, days]) => (
+          <button
+            className="cht-control"
+            disabled={!!due && addDays(today, days) > due}
+            key={name}
+            onClick={() => onChange(momentAt(addDays(today, days), clock))}
+            type="button"
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+      <Calendar
+        from={today}
+        key={day}
+        onChoose={(chosen) => onChange(momentAt(chosen, clock))}
+        to={due}
+        today={today}
+        value={day}
+      />
+      <label className="cht-clock">
+        <Icon name="clock" />
+        Time
+        <input
+          className="cht-input"
+          onChange={({ target }) => {
+            setClock(target.value);
+            if (day && target.value) onChange(momentAt(day, target.value));
+          }}
+          type="time"
+          value={clock}
+        />
+      </label>
+      <p className="cht-hint">
+        Assigned agents start by themselves at this time.
+      </p>
+      {day ? (
+        <button
+          className="cht-plain"
+          onClick={() => onChange(undefined)}
+          type="button"
+        >
+          No start date
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+/** Saved, and its agents told, once the menu closes. */
+export function StartChoicesOf({ task }: { task: Task }) {
+  const { setStart } = useChanges();
+  const [start, setDraft] = React.useState(task.start);
+  const latest = React.useRef(() => {});
+  latest.current = () => {
+    if (start !== task.start) void setStart(task, start);
+  };
+  React.useEffect(() => () => latest.current(), []);
+  return <StartChoices due={task.due} onChange={setDraft} value={start} />;
+}
+
 const STEPS: Readonly<Record<string, number>> = {
   ArrowLeft: -1,
   ArrowRight: 1,
@@ -622,10 +718,15 @@ const STEPS: Readonly<Record<string, number>> = {
 
 /** A month of days; the arrow keys walk them, into the next month too. */
 function Calendar({
+  from,
   onChoose,
+  to,
   today,
   value,
 }: {
+  /** The first and last day that can be chosen. */
+  from?: string | undefined;
+  to?: string | undefined;
   onChoose(day: string): void;
   today: string;
   value: string | undefined;
@@ -683,6 +784,7 @@ function Calendar({
             aria-label={longDay(day)}
             aria-pressed={day === value}
             data-day={day}
+            disabled={(!!from && day < from) || (!!to && day > to)}
             data-outside={day.slice(0, 7) === at.slice(0, 7) ? undefined : ""}
             key={day}
             onClick={() => onChoose(day)}

@@ -1,7 +1,9 @@
 /** What can be done with a task: its panel's menu and a right click. */
 import * as React from "react";
+import { dayOf } from "../dates.ts";
 import { linkTo } from "../links.ts";
 import { isUnfinished, laneFor } from "../settings.ts";
+import { isDeferred } from "../start.ts";
 import type { Task } from "../task.ts";
 import {
   AssignChoices,
@@ -11,6 +13,7 @@ import {
   LaneChoices,
   ModuleChoices,
   PriorityChoices,
+  StartChoicesOf,
 } from "./choices.tsx";
 import { useChanges, usePage } from "./page.tsx";
 import { MenuItem, MenuLine } from "./popover.tsx";
@@ -22,6 +25,7 @@ const FIELDS = [
   "Type",
   "Labels",
   "Module",
+  "Start date",
   "Due date",
 ] as const;
 type Field = (typeof FIELDS)[number];
@@ -67,9 +71,16 @@ export function FieldChoices({ field, task }: { field: Field; task: Task }) {
           value={task.module ? [task.module] : []}
         />
       );
+    case "Start date":
+      return <StartChoicesOf task={task} />;
     case "Due date":
       return (
         <DueChoices
+          from={
+            isDeferred(task, state.lanes)
+              ? dayOf(new Date(task.start * 1000))
+              : undefined
+          }
           onChange={(due) => void edit(task, { due })}
           value={task.due}
         />
@@ -127,7 +138,7 @@ export function TaskActions({ onAsk, task }: { onAsk: Ask; task: Task }) {
 /** A right click's: also what the panel would have, as it may be closed. */
 export function TaskMenu({ onAsk, task }: { onAsk: Ask; task: Task }) {
   const { board, channel, openTask, state } = usePage();
-  const { copy } = useChanges();
+  const { copy, startNow } = useChanges();
   const [field, setField] = React.useState<Field>();
   if (field)
     return (
@@ -147,6 +158,11 @@ export function TaskMenu({ onAsk, task }: { onAsk: Ask; task: Task }) {
       </MenuItem>
       {mayEdit ? (
         <>
+          {isDeferred(task, state.lanes) ? (
+            <MenuItem icon="play" onSelect={() => void startNow(task)}>
+              Start now
+            </MenuItem>
+          ) : null}
           <MenuItem icon="pencil" onSelect={() => onAsk("rename", task)}>
             Rename
           </MenuItem>
