@@ -16,6 +16,7 @@ export const CARD_FIELDS = [
   "priority",
   "assignees",
   "start",
+  "reviews",
   "due",
   "checklist",
   "labels",

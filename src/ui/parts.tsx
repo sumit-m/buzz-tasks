@@ -3,6 +3,7 @@ import * as React from "react";
 import { itemsIn } from "../checklist.ts";
 import { dayLabel, dayOf } from "../dates.ts";
 import { ruleText } from "../repeat.ts";
+import { mergedOf } from "../reviews.ts";
 import type { Label, Lanes } from "../settings.ts";
 import { isUnfinished, laneFor } from "../settings.ts";
 import {
@@ -16,6 +17,7 @@ import {
 import type { Task } from "../task.ts";
 import { Icon, type IconName } from "./icons.tsx";
 import { Hint, type Person, useMembers, usePage } from "./page.tsx";
+import { useReviews } from "./reviews.ts";
 import type { CardField } from "./view.ts";
 
 /** A part of a task's panel, under its own heading. */
@@ -241,6 +243,29 @@ function useChecklist({ notes }: Task) {
   }, [notes]);
 }
 
+function MergedChip({ all, merged }: { all: number; merged: number }) {
+  const done = merged === all;
+  const some = `${merged} of ${all} linked reviews ${merged === 1 ? "is" : "are"} merged`;
+  const every =
+    all === 1 ? "The linked review is merged" : "All linked reviews are merged";
+  return (
+    <Hint text={done ? every : some}>
+      <span className="cht-chip" data-merged={done || undefined}>
+        <Icon name="reviewMerged" size={12} />
+        {done ? "Merged" : `${merged} of ${all} merged`}
+      </span>
+    </Hint>
+  );
+}
+
+/** Only for a task that isn't finished, to tell that it may be. */
+function useMerged(task: Task, shown: boolean) {
+  const { state } = usePage();
+  const unfinished = !task.archived && isUnfinished(laneFor(state.lanes, task));
+  const refs = shown && unfinished ? task.refs : [];
+  return mergedOf(refs, useReviews(refs));
+}
+
 export function Chips({
   clock = false,
   hidden = [],
@@ -266,10 +291,12 @@ export function Chips({
   const waits = blocked.has(task.id);
   const { all, done } = useChecklist(task);
   const checklist = shows("checklist") && all > 0;
+  const reviews = useMerged(task, shows("reviews"));
   const files = shows("files") ? task.files.length : 0;
   if (
     !due &&
     !starts &&
+    !reviews &&
     !checklist &&
     !labels.length &&
     !module &&
@@ -296,6 +323,7 @@ export function Chips({
           today={today}
         />
       ) : null}
+      {reviews ? <MergedChip {...reviews} /> : null}
       {due ? <DueChip task={task} /> : null}
       {checklist ? (
         <Hint text={`Checklist: ${done} of ${all} done`}>

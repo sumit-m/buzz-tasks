@@ -2,6 +2,7 @@
  * them (a preview, so written down here). */
 import type { ComponentType, ReactElement, ReactNode, RefObject } from "react";
 import type { Session } from "../host.ts";
+import type { LinkCards } from "../linkCards.ts";
 
 type Tone = "info" | "success" | "error";
 export type HostUi = Readonly<{
@@ -179,6 +180,7 @@ export type Relay = Readonly<{
 }>;
 /** The app's conversations. */
 export type Conversation = Readonly<{
+  linkPreviews?: LinkCards;
   ui: Readonly<{
     Markdown: Markdown;
     /** Over the whole window. */

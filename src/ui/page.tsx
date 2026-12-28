@@ -45,6 +45,9 @@ export type Page = Readonly<{
   /** Tasks that wait for an unfinished one. */
   blocked: ReadonlySet<string>;
   openTask(id: string | undefined): void;
+  /** Opens what another plugin shows in a panel beside the conversation in
+   * view; false when none is, or no plugin shows it. */
+  openBeside(target: string): boolean;
   /** Leaves another task's panel open. */
   closeTask(id: string): void;
   /** Keeps the board open, also when the page closes, until it is called. */

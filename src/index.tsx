@@ -76,6 +76,13 @@ export function apply(ctx: Context) {
     homes.close();
     boards.close();
   });
+  const openBeside = (target: string, channel: string) => {
+    const beside = ctx.reflect.get("conversationFocus")?.snapshot();
+    return panels.requestOpen({
+      target,
+      channelId: beside?.channelId ?? channel,
+    });
+  };
   const services: Services = {
     boards,
     homes,
@@ -93,13 +100,9 @@ export function apply(ctx: Context) {
     },
     follow(place: Required<Place>) {
       boards.show(place);
-      const { channel } = place;
-      const beside = ctx.reflect.get("conversationFocus")?.snapshot();
-      return panels.requestOpen({
-        target: tabOf(channel),
-        channelId: beside?.channelId ?? channel,
-      });
+      return openBeside(tabOf(place.channel), place.channel);
     },
+    openBeside,
     relay,
     ui,
     useSplit: panels.ui.useSplit,

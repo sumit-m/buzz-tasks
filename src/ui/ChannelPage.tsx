@@ -26,6 +26,7 @@ export type Services = Readonly<{
   boards: Boards;
   /** Opens a task beside the conversation in view; false when none is. */
   follow(place: Required<Place>): boolean;
+  openBeside(target: string, channel: string): boolean;
   /** Opens a channel's tasks on the plugin's own page, or that of all. */
   openPage(place?: Place): void;
   homes: Homes;
@@ -142,6 +143,7 @@ export function ChannelPage({
     state,
     today,
     blocked,
+    openBeside: (target) => services.openBeside(target, channel),
     openTask: openTask ?? ((task) => boards.show({ channel, task })),
     closeTask:
       closeTask ??

@@ -15,6 +15,7 @@ import {
   relationsOf,
   unlinked,
 } from "../relations.ts";
+import { type ReviewState, reviewIn } from "../reviews.ts";
 import { isUnfinished, laneFor } from "../settings.ts";
 import { type Deferred, isDeferred, seconds, startLine } from "../start.ts";
 import type { Task, TaskFields } from "../task.ts";
@@ -22,7 +23,8 @@ import { Chat } from "./Chat.tsx";
 import { PeopleChoices } from "./choices.tsx";
 import { FileDrop, Files } from "./Files.tsx";
 import { FieldRow, useValues } from "./fields.tsx";
-import { Icon, KindMark, LaneMark } from "./icons.tsx";
+import { Icon, type IconName, KindMark, LaneMark } from "./icons.tsx";
+import { LinkCard } from "./LinkCard.tsx";
 import {
   ForAllContext,
   Hint,
@@ -39,6 +41,7 @@ import {
 import { Face, Section, useWaitsForMe, Waits } from "./parts.tsx";
 import { Menu, useCloseMenu } from "./popover.tsx";
 import { RepeatLines, useRepeat } from "./repeats.tsx";
+import { useReviews } from "./reviews.ts";
 import { type Ask, FieldChoices, type Form, TaskActions } from "./TaskMenu.tsx";
 import { useUploads } from "./uploads.ts";
 
@@ -706,6 +709,43 @@ function AddLink({ onClose, task }: { onClose(): void; task: Task }) {
   );
 }
 
+const REVIEW: Record<
+  ReviewState,
+  Readonly<{ icon: IconName; name: string }>
+> = {
+  open: { icon: "reviewOpen", name: "Open" },
+  draft: { icon: "reviewDraft", name: "Draft" },
+  merged: { icon: "reviewMerged", name: "Merged" },
+  closed: { icon: "reviewClosed", name: "Closed" },
+};
+
+/** `address` in Markdown, under `title`. */
+const linkText = (address: string, title: string | undefined) =>
+  title
+    ? `[${title.replace(/[!-/:-@[-`{-~]/g, "\\$&")}](<${address}>)`
+    : `<${address}>`;
+
+const LinkKind = ({
+  kind,
+  review,
+}: {
+  kind: string;
+  review?: ReviewState | undefined;
+}) => (
+  <span className="cht-link-kind">
+    {kind}
+    {review ? (
+      <>
+        <span aria-hidden="true">·</span>
+        <span className="cht-review" data-review={review}>
+          <Icon name={REVIEW[review].icon} size={12} />
+          {REVIEW[review].name}
+        </span>
+      </>
+    ) : null}
+  </span>
+);
+
 function Links({
   adding,
   onAdding,
@@ -721,6 +761,7 @@ function Links({
   const names = useNames();
   const may = useMayEdit(task);
   const relations = relationsOf(task, state.tasks);
+  const reviews = useReviews(task.refs);
   if (!may && !relations.length && !task.refs.length) return null;
   const row = (
     key: string,
@@ -730,10 +771,7 @@ function Links({
     remove: () => void,
   ) => (
     <div className="cht-link-row" key={key}>
-      <div>
-        <span className="cht-link-kind">{kind}</span>
-        {content}
-      </div>
+      <div>{content}</div>
       {may ? (
         <button
           aria-label={`Remove link: ${kind} ${text}`}
@@ -773,19 +811,22 @@ function Links({
           `${kind} ${id}`,
           RELATED[kind],
           name,
-          state.tasks.some((other) => other.id === id) ? (
-            <button
-              className="cht-link-task"
-              onClick={() => openTask(id)}
-              type="button"
-            >
-              {name}
-            </button>
-          ) : (
-            <span className="cht-none">
-              {state.partial ? "A finished task" : "A deleted task"}
-            </span>
-          ),
+          <>
+            <LinkKind kind={RELATED[kind]} />
+            {state.tasks.some((other) => other.id === id) ? (
+              <button
+                className="cht-link-task"
+                onClick={() => openTask(id)}
+                type="button"
+              >
+                {name}
+              </button>
+            ) : (
+              <span className="cht-none">
+                {state.partial ? "A finished task" : "A deleted task"}
+              </span>
+            )}
+          </>,
           () => {
             for (const { links, task: from } of unlinked(
               task,
@@ -798,20 +839,33 @@ function Links({
       })}
       {task.refs.map((ref) => {
         const address = addressOf(ref);
+        const id = reviewIn(ref)?.id;
+        const review = id ? reviews.get(id) : undefined;
+        const kind = id ? "Review" : "Link";
+        const plain = (
+          <>
+            <LinkKind kind={kind} review={review?.state} />
+            {id && !reviews.has(id) ? (
+              <span className="cht-none">Loading review…</span>
+            ) : address ? (
+              // The app knows how to open an address.
+              <div className="cht-address">
+                <Markdown
+                  content={linkText(address, review?.title)}
+                  scale="message"
+                  session={session}
+                />
+              </div>
+            ) : (
+              <span>{refName(ref)}</span>
+            )}
+          </>
+        );
         return row(
           ref.key,
-          "Link",
-          refName(ref),
-          address ? (
-            // The app knows how to open an address, and names its own.
-            <Markdown
-              content={`<${address}>`}
-              scale="message"
-              session={session}
-            />
-          ) : (
-            <span>{refName(ref)}</span>
-          ),
+          kind,
+          review?.title || refName(ref),
+          address ? <LinkCard instead={plain} url={address} /> : plain,
           () =>
             void edit(task, {
               refs: task.refs.filter(({ key }) => key !== ref.key),

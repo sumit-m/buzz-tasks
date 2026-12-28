@@ -452,6 +452,11 @@
 .cht-chip[data-late] {
   color: var(--cht-red);
 }
+.cht-chip[data-merged] {
+  border-color: color-mix(in srgb, var(--cht-purple) 45%, transparent);
+  background: color-mix(in srgb, var(--cht-purple) 14%, transparent);
+  color: var(--cht-purple);
+}
 .cht-chip[data-start="set"] {
   border-color: color-mix(in srgb, var(--cht-green) 45%, transparent);
   background: color-mix(in srgb, var(--cht-green) 14%, transparent);
@@ -1576,9 +1581,37 @@
   overflow-wrap: anywhere;
 }
 .cht-link-kind {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
   color: var(--text-metadata);
   font-size: 0.75rem;
+}
+/* As tall as the app's slot below a message. */
+.cht-link-card {
+  height: calc(3.5rem + 2px);
+  cursor: pointer;
+}
+.cht .cht-link-card > * {
+  width: 100%;
+  max-width: 100%;
+}
+.cht-address a[href^="buzz:"] {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cht-review {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.cht-review[data-review="open"] {
+  color: var(--cht-green);
+}
+.cht-review[data-review="merged"] {
+  color: var(--cht-purple);
 }
 .cht button.cht-link-task {
   max-width: 100%;

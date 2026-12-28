@@ -44,6 +44,7 @@ const FIELD_NAME: Record<CardField, string> = {
   priority: "Priority",
   assignees: "Assigned to",
   start: "Start date",
+  reviews: "Reviews",
   due: "Due date",
   checklist: "Checklist progress",
   labels: "Labels",
