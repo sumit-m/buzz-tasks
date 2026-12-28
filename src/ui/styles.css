@@ -1679,6 +1679,10 @@
   font-weight: 400;
   scrollbar-width: thin;
 }
+/* All its actions at once, where the window has room for them. */
+.cht-menu[data-context] {
+  max-height: calc(100vh - 1rem);
+}
 .cht-item {
   display: flex;
   align-items: center;

@@ -93,25 +93,31 @@ export type Ask = (what: "delete" | "rename" | Form, task: Task) => void;
 
 /** What the panel has no control for; the rest is beside it. */
 export function TaskActions({ onAsk, task }: { onAsk: Ask; task: Task }) {
-  const { board } = usePage();
+  const { board, channel } = usePage();
   const { archive, copy } = useChanges();
   const mayArchive = board.can("editTasks") && !task.newer;
   const mayDelete = board.can("deleteTasks");
   return (
     <>
+      <MenuItem
+        icon="link"
+        onSelect={() =>
+          void copy(linkTo({ channel, task: task.id }), "Link copied.")
+        }
+      >
+        Copy link
+      </MenuItem>
       {task.number ? (
-        <>
-          <MenuItem
-            icon="copy"
-            onSelect={() =>
-              void copy(`#${task.number}`, `#${task.number} copied.`)
-            }
-          >
-            Copy ID
-          </MenuItem>
-          {mayArchive || mayDelete ? <MenuLine /> : null}
-        </>
+        <MenuItem
+          icon="copy"
+          onSelect={() =>
+            void copy(`#${task.number}`, `#${task.number} copied.`)
+          }
+        >
+          Copy ID
+        </MenuItem>
       ) : null}
+      {mayArchive || mayDelete ? <MenuLine /> : null}
       {mayArchive ? (
         <MenuItem
           icon={task.archived ? "restore" : "archive"}
@@ -135,8 +141,8 @@ export function TaskActions({ onAsk, task }: { onAsk: Ask; task: Task }) {
 
 /** A right click's: also what the panel would have, as it may be closed. */
 export function TaskMenu({ onAsk, task }: { onAsk: Ask; task: Task }) {
-  const { board, channel, openTask, state } = usePage();
-  const { copy, startNow } = useChanges();
+  const { board, openTask, state } = usePage();
+  const { startNow } = useChanges();
   const [field, setField] = React.useState<FieldName>();
   if (field)
     return (
@@ -181,14 +187,6 @@ export function TaskMenu({ onAsk, task }: { onAsk: Ask; task: Task }) {
         </>
       ) : null}
       <MenuLine />
-      <MenuItem
-        icon="link"
-        onSelect={() =>
-          void copy(linkTo({ channel, task: task.id }), "Link copied.")
-        }
-      >
-        Copy link
-      </MenuItem>
       <TaskActions onAsk={onAsk} task={task} />
     </>
   );

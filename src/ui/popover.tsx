@@ -115,6 +115,7 @@ function Popup({
     <div
       aria-label={label}
       className="cht-menu"
+      data-context={anchor instanceof HTMLElement ? undefined : ""}
       onKeyDown={keys}
       popover="manual"
       ref={popup}
