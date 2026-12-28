@@ -1,5 +1,6 @@
 /** Connects an agent to a channel's board, as itself: it sees and may do what
  * its own role in the channel allows, never what its owner's does. */
+import type { Blocks } from "./blocks.ts";
 import { openBoard } from "./board.ts";
 import type { Desk } from "./commands.ts";
 import { dayOf } from "./dates.ts";
@@ -161,7 +162,9 @@ export async function atBoard<T>(
   ]);
   signal.throwIfAborted();
   const added: Task[] = [];
+  const blocks: Blocks[] = [];
   const board = openBoard(agentPort(client, relay, channel, signal), {
+    onBlocks: (some) => blocks.push(some),
     onNext: (task) => added.push(task),
   });
   // Also ends what the board waits for by itself.
@@ -190,6 +193,7 @@ export async function atBoard<T>(
       today: dayOf(new Date()),
       read,
       added,
+      blocks,
       async names(pubkeys) {
         const authors = [...new Set(pubkeys)];
         const names = new Map<string, string>();

@@ -1,7 +1,8 @@
 /** Messages in the viewer's name, for a channel's pages and for what its board
  * does by itself. */
+import type { Blocks } from "../blocks.ts";
 import type { Board } from "../board.ts";
-import { type Post, tellAssigned } from "../chat.ts";
+import { type Post, tellAssigned, tellBlocks } from "../chat.ts";
 import type { Task } from "../task.ts";
 import type { PageSession } from "./host.ts";
 
@@ -15,6 +16,39 @@ export const postIn =
     return id;
   };
 
+/** `pubkeys` as a message names them. */
+async function toldIn(
+  { profiles }: PageSession,
+  board: Board,
+  pubkeys: readonly string[],
+) {
+  if (pubkeys.length) await profiles.ensure(pubkeys).catch(() => {});
+  const { roster } = board.snapshot();
+  return pubkeys.map((pubkey) => {
+    const profile = profiles.snapshot().get(pubkey);
+    return {
+      pubkey,
+      handle: profile?.name ?? pubkey.slice(0, 8),
+      agent: roster.get(pubkey) === "bot" || !!profile?.isAgent,
+    };
+  });
+}
+
+export const announceBlocks = (
+  session: PageSession,
+  board: Board,
+  channel: string,
+  blocks: Blocks,
+) =>
+  tellBlocks(
+    board,
+    channel,
+    blocks,
+    session.viewer ?? "",
+    (pubkeys) => toldIn(session, board, pubkeys),
+    postIn(session, channel),
+  );
+
 /** Tells everyone but the viewer that the next one of a series is theirs. When
  * that fails, its card says that no agent has a timer. */
 export async function announceNext(
@@ -23,24 +57,13 @@ export async function announceNext(
   channel: string,
   task: Task,
 ): Promise<void> {
-  const { profiles, viewer } = session;
-  const others = task.assignees.filter((pubkey) => pubkey !== viewer);
+  const others = task.assignees.filter((pubkey) => pubkey !== session.viewer);
   if (!others.length) return;
-  await profiles.ensure(others).catch(() => {});
-  const { roster } = board.snapshot();
-  const people = others.map((pubkey) => {
-    const profile = profiles.snapshot().get(pubkey);
-    return {
-      pubkey,
-      handle: profile?.name ?? pubkey.slice(0, 8),
-      agent: roster.get(pubkey) === "bot" || !!profile?.isAgent,
-    };
-  });
   await tellAssigned(
     board,
     channel,
     task,
-    people,
+    await toldIn(session, board, others),
     postIn(session, channel),
   ).catch(() => {});
 }

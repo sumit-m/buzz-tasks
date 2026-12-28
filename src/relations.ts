@@ -1,5 +1,5 @@
 /** What a task is linked to: other tasks of the channel, and addresses. */
-import { type Lanes, laneFor } from "./settings.ts";
+import { isUnfinished, type Lanes, laneFor } from "./settings.ts";
 import type { Task } from "./task.ts";
 
 export const RELATIONS = ["blocks", "blockedBy", "relates"] as const;
@@ -82,6 +82,23 @@ export function unlinked(
     ...without(task, relation.kind, relation.task),
     ...(other ? without(other, FROM_THE_OTHER[relation.kind], task.id) : []),
   ];
+}
+
+/** Those `task` waits for that aren't finished or archived. */
+export function blockersOf(
+  task: Task,
+  tasks: readonly Task[],
+  lanes: Lanes,
+): Task[] {
+  const ids = relationsOf(task, tasks)
+    .filter(({ kind }) => kind === "blockedBy")
+    .map((relation) => relation.task);
+  return tasks.filter(
+    (other) =>
+      ids.includes(other.id) &&
+      !other.archived &&
+      isUnfinished(laneFor(lanes, other)),
+  );
 }
 
 /** The tasks that wait for one that isn't finished or archived. */

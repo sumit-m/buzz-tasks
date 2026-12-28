@@ -1,5 +1,6 @@
 /** One open board a channel, shared by its tab and the cards in chats, and
  * which task each channel's tab shows. */
+import type { Blocks } from "./blocks.ts";
 import { type Board, openBoard } from "./board.ts";
 import { portOf } from "./host.ts";
 import type { Place } from "./links.ts";
@@ -16,15 +17,17 @@ type Held = {
   closing?: ReturnType<typeof setTimeout>;
 };
 
-/** Tells people about the next one of a series that `board` added. */
-type Announce = (
+/** Tells people what came of a change that `board` saved. */
+type Announce<T> = (
   session: Session,
   board: Board,
   channel: string,
-  task: Task,
+  what: T,
 ) => void;
+/** The next one of a series was added; tasks were held up or freed. */
+type Announcers = Readonly<{ next: Announce<Task>; blocks: Announce<Blocks> }>;
 
-export function createBoards(announce: Announce) {
+export function createBoards(announce: Announcers) {
   const held = new Map<string, Held>();
   const drop = (channel: string) => {
     const entry = held.get(channel);
@@ -41,7 +44,9 @@ export function createBoards(announce: Announce) {
       let entry = held.get(channel);
       if (!entry) {
         const board: Board = openBoard(portOf(session, channel), {
-          onNext: (task) => announce(session, board, channel, task),
+          onNext: (task) => announce.next(session, board, channel, task),
+          onBlocks: (blocks) =>
+            announce.blocks(session, board, channel, blocks),
           tends: true,
         });
         entry = { board, session, uses: 0 };

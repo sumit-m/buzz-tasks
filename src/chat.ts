@@ -1,15 +1,21 @@
 /** A task's chat, the thread below a message that names the task, for the
  * pages and for agents alike. */
+
+import type { Blocks } from "./blocks.ts";
 import type { Board } from "./board.ts";
 import {
   againMessage,
   assignedMessage,
+  blockedBy,
   chatMessage,
+  freedMessage,
+  heldMessage,
   startMessage,
   startsLater,
   waitedMessage,
   waitingMessage,
 } from "./links.ts";
+import { blockersOf } from "./relations.ts";
 import { isUnstarted, seconds, withoutTimer } from "./start.ts";
 import type { Task, Waiting } from "./task.ts";
 
@@ -72,6 +78,11 @@ export async function tell(
 
 const handles = (people: readonly Told[]) => people.map(({ handle }) => handle);
 
+const blockersNow = (board: Board, task: Task) => {
+  const { lanes, tasks } = board.snapshot();
+  return isUnstarted(task, lanes) ? blockersOf(task, tasks, lanes) : [];
+};
+
 /** Tells people that the task is theirs, and agents when to start on it. */
 export async function tellAssigned(
   board: Board,
@@ -82,7 +93,9 @@ export async function tellAssigned(
 ): Promise<void> {
   const { start = 0 } = task;
   const later = start > seconds() && isUnstarted(task, board.snapshot().lanes);
-  const waits = later ? people.filter(({ agent }) => agent) : [];
+  const blockers = blockersNow(board, task);
+  const waits =
+    later || blockers.length ? people.filter(({ agent }) => agent) : [];
   const rest = people.filter((one) => !waits.includes(one));
   // Started once for both messages, or each could start its own.
   const chatting =
@@ -91,7 +104,11 @@ export async function tellAssigned(
       : task;
   for (const [some, more] of [
     [rest, ""],
-    [waits, `\n\n${startsLater(start)}`],
+    // Its timer has the agent read the task again, blocked or not by then.
+    [
+      waits,
+      `\n\n${later ? startsLater(start) : `Don't start yet: ${blockedBy(blockers)}`}`,
+    ],
   ] as const)
     if (some.length)
       await tell(
@@ -131,9 +148,48 @@ export const tellStart = (
     channel,
     task,
     agents,
-    startMessage(handles(agents), task, before.start, seconds(), channel),
+    startMessage(
+      handles(agents),
+      task,
+      before.start,
+      seconds(),
+      channel,
+      blockersNow(board, task),
+    ),
     post,
   );
+
+/** Tells whom `viewer`'s change concerns that they can start a task now, or no
+ * longer; people see the latter on its card. */
+export async function tellBlocks(
+  board: Board,
+  channel: string,
+  { freed, held }: Blocks,
+  viewer: string,
+  known: (pubkeys: readonly string[]) => Promise<readonly Told[]>,
+  post: Post,
+): Promise<readonly Told[]> {
+  const { roster } = board.snapshot();
+  const others = (pubkeys: readonly string[]) =>
+    known(pubkeys.filter((who) => who !== viewer && roster.has(who)));
+  const told: Told[] = [];
+  const say = async (task: Task, people: readonly Told[], message: string) => {
+    if (!people.length) return;
+    await tell(board, channel, task, people, message, post);
+    told.push(...people);
+  };
+  for (const one of freed) {
+    const people = await others(one.task.assignees);
+    await say(one.task, people, freedMessage(handles(people), one, channel));
+  }
+  for (const one of held) {
+    const agents = (await others(one.assignees)).filter(
+      ({ agent, pubkey }) => agent && one.task.assignees.includes(pubkey),
+    );
+    await say(one.task, agents, heldMessage(handles(agents), one, channel));
+  }
+  return told;
+}
 
 /** Asks those agents again that have no timer yet. */
 export async function askAgain(

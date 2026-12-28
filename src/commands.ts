@@ -1,5 +1,6 @@
 /** What an agent can do with a channel's tasks: words in, words out. Nothing
  * here knows what runs the agent or connects it to the relay. */
+import type { Blocks } from "./blocks.ts";
 import type { Board } from "./board.ts";
 import {
   chatOf,
@@ -7,6 +8,7 @@ import {
   type Post,
   startConcerns,
   tellAssigned,
+  tellBlocks,
   tellStart,
   tellWaiting,
 } from "./chat.ts";
@@ -21,11 +23,12 @@ import {
   withFile,
 } from "./files.ts";
 import { type Filters, matches, NO_FILTERS } from "./filters.ts";
-import { linkTo, taskIn } from "./links.ts";
+import { blockedBy, freedText, linkTo, taskIn } from "./links.ts";
 import { DUES } from "./overview.ts";
 import {
   addressOf,
   blockedTasks,
+  blockersOf,
   RELATIONS,
   type Ref,
   type Relation,
@@ -79,6 +82,8 @@ export type Desk = Readonly<{
   read: Map<string, Task>;
   /** The next ones of series that this call has added. */
   added: readonly Task[];
+  /** What this call has held up or freed that nobody was told of yet. */
+  blocks: Blocks[];
 }>;
 export type Args = Readonly<Record<string, unknown>>;
 type Command = (desk: Desk, args: Args) => Promise<string>;
@@ -641,8 +646,8 @@ const dayAt = (seconds: number) =>
   new Date(seconds * 1000).toISOString().slice(0, 10);
 
 export const show: Command = async (desk, args) => {
-  const { board, channel, opener, read } = desk;
-  const { labels, modules, tasks } = board.snapshot();
+  const { board, channel, opener, read, viewer } = desk;
+  const { labels, lanes, modules, solo, tasks } = board.snapshot();
   const task = taskGiven(desk, args);
   read.set(task.id, task);
   const { waiting } = task;
@@ -660,6 +665,10 @@ export const show: Command = async (desk, args) => {
   ) => all.find((one) => one.id === id)?.name;
   const relations = relationsOf(task, tasks);
   const next = tasks.find(({ previous }) => previous === task.id);
+  const blockers =
+    task.assignees.includes(viewer) && isUnstarted(task, lanes)
+      ? blockersOf(task, tasks, lanes)
+      : [];
   const lines: [string, string | number | false | undefined][] = [
     ["Assigned to", task.assignees.map(person).join(", ") || "nobody"],
     [
@@ -727,6 +736,11 @@ export const show: Command = async (desk, args) => {
   ];
   return [
     lineOf(desk, task),
+    ...(blockers.length
+      ? [
+          `Don't start yet: ${blockedBy(blockers, solo ? "in this chat" : "in the task's chat")}`,
+        ]
+      : []),
     ...lines.flatMap(([name, value]) => (value ? [`${name}: ${value}`] : [])),
   ].join("\n");
 };
@@ -817,6 +831,59 @@ async function tell(
   }
 }
 
+/** Tells those whose tasks this call held up or freed, the agent itself here. */
+async function tellFreed(desk: Desk): Promise<string[]> {
+  const { board, channel, post, viewer } = desk;
+  const { roster, solo } = board.snapshot();
+  const lines: string[] = [];
+  for (const blocks of desk.blocks.splice(0)) {
+    for (const freed of blocks.freed)
+      if (freed.task.assignees.includes(viewer)) lines.push(freedText(freed));
+    const known = async (pubkeys: readonly string[]) => {
+      const names = await desk.names(pubkeys);
+      return pubkeys.map((pubkey) => ({
+        pubkey,
+        handle: names.get(pubkey) ?? pubkey.slice(0, 8),
+        agent: roster.get(pubkey) === "bot",
+      }));
+    };
+    const numbers = [...blocks.freed, ...blocks.held]
+      .map(({ task }) => `#${task.number}`)
+      .join(", ");
+    try {
+      const told = await tellBlocks(
+        board,
+        channel,
+        blocks,
+        viewer,
+        known,
+        post,
+      );
+      const who = [...new Set(told.map(({ handle }) => handle))].join(", ");
+      if (who)
+        lines.push(
+          `Told ${who} in ${solo ? "this chat" : `the chat of ${numbers}`}.`,
+        );
+    } catch {
+      lines.push(`Saved, but the message about ${numbers} couldn't be sent.`);
+    }
+  }
+  return lines;
+}
+
+/** For whoever starts a task that others still block. */
+function aboutBlockers({ board }: Desk, task: Task, before: Task | undefined) {
+  const { lanes, tasks } = board.snapshot();
+  const open = isUnfinished(laneFor(lanes, task)) && isStarted(task, lanes);
+  if (!open || (before && isStarted(before, lanes))) return "";
+  const by = blockersOf(task, tasks, lanes).map(
+    (one) => `Task #${one.number} (${laneFor(lanes, one).name})`,
+  );
+  return by.length
+    ? `Task #${task.number} is still blocked by ${by.join(" and ")}. Unless you were asked to start anyway, move it back and wait.`
+    : "";
+}
+
 /** What an agent has to know about its own timer: that it needs one, or how
  * long the one it says it set should run. */
 function aboutTimer({ board, viewer }: Desk, args: Args, task: Task): string {
@@ -883,6 +950,8 @@ export const add: Command = async (desk, args) => {
     filesLeft(args, task),
     await tell(desk, args, task, NEW_TASK),
     aboutTimer(desk, args, task),
+    aboutBlockers(desk, task, undefined),
+    ...(await tellFreed(desk)),
     ...(await nextUp(desk, task)),
   ]
     .filter(Boolean)
@@ -1015,6 +1084,8 @@ export const edit: Command = async (desk, args) => {
     filesLeft(args, task),
     await tell(desk, args, task, before),
     aboutTimer(desk, args, task),
+    aboutBlockers(desk, task, before),
+    ...(await tellFreed(desk)),
     ...(forAll && next
       ? await changeNext(desk, task, next, changes)
       : await nextUp(desk, task, before)),
@@ -1044,6 +1115,7 @@ export const finish: Command = async (desk, args) => {
     open.length
       ? `Still unticked in the task's checklist: ${listed(open.map((item) => item.text))}`
       : "",
+    ...(await tellFreed(desk)),
     ...(await nextUp(desk, task, before)),
   ]
     .filter(Boolean)
@@ -1054,5 +1126,6 @@ export const remove: Command = async (desk, args) => {
   allow(desk, "deleteTasks");
   const task = taskGiven(desk, args);
   await desk.board.deleteTask(task.id);
-  return `Deleted ${lineOf(desk, task)}`;
+  const deleted = `Deleted ${lineOf(desk, task)}`;
+  return [deleted, ...(await tellFreed(desk))].join("\n");
 };

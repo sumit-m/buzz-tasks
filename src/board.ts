@@ -1,4 +1,5 @@
 /** One channel's tasks, kept current while open, and every change to them. */
+import { type Blocks, blocksOf } from "./blocks.ts";
 import { between } from "./order.ts";
 import type { LiveView, Port } from "./port.ts";
 import {
@@ -138,6 +139,8 @@ export type BoardOptions = Readonly<{
   now?: () => number;
   /** Told of each next one of a series that this board adds. */
   onNext?: (task: Task) => void;
+  /** Told what a change saved here holds up or lets go on. */
+  onBlocks?: (blocks: Blocks) => void;
   /** Also adds those that others should have: they closed Buzz too soon, or
    * have a version without series. */
   tends?: boolean;
@@ -147,6 +150,7 @@ export function openBoard(
   port: Port,
   {
     now = () => Math.floor(Date.now() / 1000),
+    onBlocks,
     onNext,
     tends = false,
   }: BoardOptions = {},
@@ -592,6 +596,11 @@ export function openBoard(
     );
     return event ? taskOf(event) : undefined;
   }
+  function changed(was: Task | undefined, now: Task | undefined) {
+    if (!onBlocks) return;
+    const blocks = blocksOf(state.tasks, state.lanes, was, now);
+    if (blocks.freed.length || blocks.held.length) onBlocks(blocks);
+  }
   async function addTask(
     fields: Partial<TaskFields> & Pick<TaskFields, "title">,
   ): Promise<Task> {
@@ -601,6 +610,7 @@ export function openBoard(
     for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
       const added = await create(task, number);
       if (added) {
+        changed(undefined, added);
         // One that starts at once has a next one already.
         if (owes(added)) await editTask(added, {});
         return added;
@@ -689,6 +699,7 @@ export function openBoard(
   ): Promise<EditResult> {
     check("editTasks");
     const { id } = base;
+    const was = state.tasks.find((task) => task.id === id) ?? base;
     const { lane } = changes;
     const wanted =
       lane && changes.order === undefined && lane !== base.lane
@@ -708,6 +719,7 @@ export function openBoard(
     queues.set(id, settled);
     return saving.then(async (result) => {
       const { next } = result.task;
+      if (result.status === "saved") changed(was, result.task);
       // Without it the change is saved all the same: a board that tends the
       // channel adds it later.
       if (result.status === "saved" && next && !base.next && can("addTasks"))
@@ -996,7 +1008,9 @@ export function openBoard(
     editTask,
     deleteTask: async (id: string) => {
       check("deleteTasks");
+      const was = state.tasks.find((task) => task.id === id);
       await remove(id);
+      changed(was, undefined);
     },
     deletedTasks,
     restoreTask,

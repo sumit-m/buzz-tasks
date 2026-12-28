@@ -292,6 +292,98 @@ test("a task that waits asks whom it waits for, and tells who asked when it's ov
   expect(relay.messages()).toHaveLength(3);
 });
 
+test("an agent waits for the tasks that block its own, and is told when the last is over", async () => {
+  const { agent, relay } = channel();
+  relay.setRole("kit", "bot");
+  const [bo, kit] = [agent("bo"), agent("kit")];
+  const last = () => relay.messages().at(-1);
+  await bo("add", { title: "Design the menu", assigned_to: ["me"] });
+  await bo("add", { title: "Choose the paper" });
+  await bo("add", {
+    title: "Print it",
+    assigned_to: ["Kit", "Mia"],
+    blocked_by: ["1", "2"],
+  });
+  const [forMia, forKit] = relay.messages().slice(-2);
+  expect(forMia?.content).toMatch(/^@Mia I assigned you #3.*\n\S+$/);
+  expect(forKit?.content).toMatch(
+    /^@Kit I assigned you #3.*\n\S+\n\nDon't start yet: Tasks #1 and #2 have to be finished first\./,
+  );
+  expect(await kit("show", { task: "3" })).toContain("Don't start yet: Tasks");
+
+  const said = relay.messages().length;
+  expect(await bo("finish", { task: "2", evidence: "Matte" })).not.toContain(
+    "Told",
+  );
+  expect(relay.messages()).toHaveLength(said);
+  expect(await kit("edit", { task: "3", lane: "In progress" })).toContain(
+    "Task #3 is still blocked by Task #1 (To do). Unless",
+  );
+  await kit("edit", { task: "3", lane: "To do" });
+
+  expect(await bo("finish", { task: "1", evidence: "Drawn" })).toContain(
+    "Told Kit, Mia in the chat of #3.",
+  );
+  expect(last()).toMatchObject({
+    content: expect.stringMatching(
+      /^@Kit @Mia Task #1 is finished, so you can start Task #3 now\.\n/,
+    ),
+    tags: expect.arrayContaining([
+      ["p", "kit"],
+      ["p", "mia"],
+    ]),
+  });
+});
+
+test("a task blocked later, and one freed without its blocker being done", async () => {
+  const { agent, relay } = channel();
+  relay.setRole("kit", "bot");
+  const [bo, kit, adam] = [agent("bo"), agent("kit"), agent("adam")];
+  const last = () => relay.messages().at(-1)?.content;
+  await bo("add", { title: "Print it", assigned_to: ["Kit", "Mia"] });
+  for (const title of ["Design the menu", "Choose paper", "Ask for a quote"])
+    await bo("add", { title });
+
+  await bo("edit", { task: "1", blocked_by: ["2"] });
+  expect(last()).toMatch(
+    /^@Kit Don't start Task #1 yet: Task #2 has to be finished first\./,
+  );
+  await bo("edit", { task: "2", lane: "Canceled" });
+  expect(last()).toMatch(
+    /Task #2 is canceled and no longer blocks Task #1\. Confirm that Task #1 remains valid without Task #2's results/,
+  );
+  await bo("edit", { task: "1", blocked_by: ["3"] });
+  await adam("delete", { task: "3" });
+  expect(last()).toContain("Task #3 is deleted and no longer blocks Task #1.");
+
+  await bo("edit", { task: "1", blocked_by: ["4"] });
+  const said = relay.messages().length;
+  await kit("edit", { task: "1", lane: "In progress" });
+  await bo("finish", { task: "4", evidence: "Got it" });
+  expect(relay.messages()).toHaveLength(said);
+});
+
+test("an agent that frees its own task hears so at once; a start date ahead stays", async () => {
+  const { agent, relay } = channel();
+  const bo = agent("bo");
+  await bo("add", { title: "Design the menu", assigned_to: ["me"] });
+  await bo("add", {
+    title: "Print it",
+    assigned_to: ["me"],
+    blocked_by: ["1"],
+  });
+  await bo("add", {
+    title: "Hang it up",
+    assigned_to: ["me"],
+    blocked_by: ["1"],
+    start: "2099-01-01",
+  });
+  expect(await bo("finish", { task: "1", evidence: "Drawn" })).toMatch(
+    /\nTask #1 is finished, so you can start Task #2 now\.$/,
+  );
+  expect(relay.messages()).toHaveLength(0);
+});
+
 test("an agent may do what its own role allows", async () => {
   const { agent, person, relay } = channel();
   const mia = await person("mia");

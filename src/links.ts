@@ -1,5 +1,6 @@
 /** Addresses of a channel's tasks, and the message that tells someone about
  * one. */
+import type { Freed, Held } from "./blocks.ts";
 import { PLUGIN_ID, type Task } from "./task.ts";
 
 export const PAGE = "tasks";
@@ -104,12 +105,13 @@ export function startMessage(
   was: number | undefined,
   now: number,
   channel: string,
+  by: readonly Pick<Task, "number">[] = [],
 ): string {
   const { number, start } = task;
   const then = was === undefined ? "" : momentText(was);
   const text =
     start === undefined
-      ? `#${number} no longer has a start date. Delete your timer and start now.`
+      ? `#${number} no longer has a start date. ${by.length ? `Delete your timer, but don't start yet: ${blockedBy(by)}` : "Delete your timer and start now."}`
       : start > now
         ? then
           ? `#${number} now starts on ${momentText(start)} instead of ${then}. Move your timer to the new time, then mark the task as scheduled again.`
@@ -119,6 +121,44 @@ export function startMessage(
           : `Start #${number} now${then && ` instead of on ${then}`}. If you set a timer for it, delete it.`;
   return `${called(names)} ${text}\n${at(task, channel)}`;
 }
+const tasksNamed = (tasks: readonly Pick<Task, "number">[]) => {
+  const numbers = tasks.map(({ number }) => `#${number}`);
+  const last = numbers.pop();
+  return numbers.length
+    ? `Tasks ${numbers.join(", ")} and ${last}`
+    : `Task ${last}`;
+};
+/** What an agent has to know of a task that others block. */
+export const blockedBy = (
+  by: readonly Pick<Task, "number">[],
+  where = "here",
+) =>
+  `${tasksNamed(by)} ${by.length > 1 ? "have" : "has"} to be finished first. You'll get a message ${where} when ${by.length > 1 ? "they are" : "it is"}.`;
+
+/** Tells agents that a task they have can't be started any more. */
+export const heldMessage = (
+  names: readonly string[],
+  { task, by }: Pick<Held, "task" | "by">,
+  channel: string,
+) =>
+  `${called(names)} Don't start Task #${task.number} yet: ${blockedBy(by)}\n${at(task, channel)}`;
+
+/** That a task can be started, and what to look at before that. */
+export function freedText({ task, by, how }: Freed): string {
+  const [it, was] = [`Task #${task.number}`, tasksNamed(by)];
+  const many = by.length > 1;
+  if (how === "unlinked")
+    return `${it} is no longer blocked by ${was}, so you can start it now.`;
+  if (how === "finished")
+    return `${was} ${many ? "are" : "is"} finished, so you can start ${it} now.`;
+  return `${was} ${many ? "are" : "is"} ${how} and no longer ${many ? "block" : "blocks"} ${it}. Confirm that ${it} remains valid without ${was}'s results, then proceed to start it.`;
+}
+export const freedMessage = (
+  names: readonly string[],
+  freed: Freed,
+  channel: string,
+) => `${called(names)} ${freedText(freed)}\n${at(freed.task, channel)}`;
+
 /** Asks agents again that haven't said they set a timer. */
 export const againMessage = (
   names: readonly string[],
