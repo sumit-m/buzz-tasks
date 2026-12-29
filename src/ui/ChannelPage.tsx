@@ -122,7 +122,7 @@ export function ChannelPage({
   );
   if (state.status === "error" && !state.tasks.length)
     return frame(
-      <Note text={state.error ?? "Couldn't load tasks."}>
+      <Note text={state.error ?? "Unable to load tasks."}>
         <ui.Button
           onClick={() => void board.retry()}
           size="sm"

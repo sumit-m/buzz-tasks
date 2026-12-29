@@ -36,7 +36,7 @@ export async function newChat(
 ): Promise<string> {
   const thread = await post(chatMessage(task, channel));
   if (!(await board.messageArrives(thread)))
-    throw new Error("The message couldn't be sent.");
+    throw new Error("Unable to send the message.");
   if (board.can("editTasks")) await board.editTask(task, { thread });
   return thread;
 }

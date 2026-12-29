@@ -175,7 +175,7 @@ export function Toolbar({
     pressed: boolean | undefined,
     onClick: () => void,
   ) => (
-    <Hint below text={label}>
+    <Hint text={label}>
       <button
         aria-label={label}
         aria-pressed={pressed}
@@ -194,7 +194,7 @@ export function Toolbar({
     on: boolean,
     change: Partial<Display>,
   ) => (
-    <Hint below key={label} text={label}>
+    <Hint key={label} text={label}>
       <button
         aria-label={label}
         aria-pressed={on}
@@ -237,7 +237,7 @@ export function Toolbar({
       ) : null}
       {overview ? null : (
         <>
-          <Hint below text={display.filters ? "Hide filters" : "Show filters"}>
+          <Hint text={display.filters ? "Hide filters" : "Show filters"}>
             <button
               aria-expanded={display.filters}
               aria-label="Filters"

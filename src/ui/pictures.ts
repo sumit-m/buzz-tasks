@@ -16,7 +16,7 @@ export async function cleanPicture(file: File): Promise<File> {
   const image = await createImageBitmap(file, {
     imageOrientation: "from-image",
   }).catch(() => {
-    throw new Error("This picture can't be read. It may be damaged.");
+    throw new Error("Unable to read this picture. It may be damaged.");
   });
   const { height, width } = image;
   const scale = Math.min(1, Math.sqrt(MOST_PIXELS / (width * height)));
@@ -30,7 +30,7 @@ export async function cleanPicture(file: File): Promise<File> {
   const drawn = await new Promise<Blob | null>((done) =>
     canvas.toBlob(done, type, 0.95),
   );
-  if (!drawn) throw new Error("This picture couldn't be prepared.");
+  if (!drawn) throw new Error("Unable to prepare this picture.");
   const bytes = new Uint8Array(await drawn.arrayBuffer());
   return new File([await bare(bytes)], file.name.replace(/\.webp$/i, ".png"), {
     type,

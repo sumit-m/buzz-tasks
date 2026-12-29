@@ -31,7 +31,7 @@ function Download({
     const answer = source
       ? await fetch(source).catch(() => undefined)
       : undefined;
-    if (!answer?.ok) throw new Error(`Couldn't download ${file.name}.`);
+    if (!answer?.ok) throw new Error(`Unable to download ${file.name}.`);
     const address = URL.createObjectURL(await answer.blob());
     const link = document.createElement("a");
     link.href = address;

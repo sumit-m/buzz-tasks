@@ -23,7 +23,7 @@ function reviewsOf(session: PageSession): Reviews {
   const known = opened.get(session);
   if (known) return known;
   const reviews = openReviews(async (filters, signal) => {
-    if (!session.snapshotRead) throw new Error("Reviews can't be read here.");
+    if (!session.snapshotRead) throw new Error("Unable to read reviews here.");
     return session.snapshotRead(filters, { signal });
   }, onReturn);
   opened.set(session, reviews);

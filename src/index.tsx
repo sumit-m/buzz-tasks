@@ -75,7 +75,7 @@ export function apply(ctx: Context) {
     blocks: (...change) =>
       void announceBlocks(...change).catch(() =>
         ui.toast({
-          message: "Saved, but the message couldn't be sent.",
+          message: "Saved, but unable to send the message.",
           tone: "error",
         }),
       ),

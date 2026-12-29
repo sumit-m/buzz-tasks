@@ -1,5 +1,6 @@
 /** Seven days from today, today's with what is late; a task dragged to another
  * day is due then. */
+
 import {
   DndContext,
   DragOverlay,
@@ -28,6 +29,7 @@ import {
 } from "./homeParts.tsx";
 import { useHomeView } from "./homes.ts";
 import { Icon } from "./icons.tsx";
+import { Hint } from "./page.tsx";
 
 const dayNumber = (day: string) => Number(day.slice(8));
 
@@ -202,10 +204,12 @@ function Rest({
 function RestItem({ one }: { one: HomeTask }) {
   const wait = useWait(one);
   return (
-    <div {...useDragged(one)} className="cht-hline" title={wait?.text}>
-      <Ring one={one} />
-      <TitleLine one={one} />
-      <ChannelPill id={one.channel} />
-    </div>
+    <Hint text={wait?.text ?? ""}>
+      <div {...useDragged(one)} className="cht-hline">
+        <Ring one={one} />
+        <TitleLine one={one} />
+        <ChannelPill id={one.channel} />
+      </div>
+    </Hint>
   );
 }

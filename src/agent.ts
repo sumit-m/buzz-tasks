@@ -175,7 +175,7 @@ export async function atBoard<T>(
         const { error, status } = board.snapshot();
         if (status === "ready") ready();
         if (status === "error")
-          fail(new Error(error ?? "Couldn't load this channel's tasks."));
+          fail(new Error(error ?? "Unable to load this channel's tasks."));
       };
       signal.addEventListener("abort", () => fail(signal.reason));
       board.subscribe(look);

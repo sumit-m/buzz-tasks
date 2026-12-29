@@ -179,7 +179,7 @@ function momentIn(value: string): number {
   const moment = day && momentAt(dayIn(day), `${clock}${zone}`);
   if (!moment)
     throw new Error(
-      `Can't read the start date "${value}". Write it as 2026-12-31, which starts at 9:00, or with a time, as 2026-12-31T14:00Z.`,
+      `Unable to read the start date "${value}". Write it as 2026-12-31, which starts at 9:00, or with a time, as 2026-12-31T14:00Z.`,
     );
   return moment;
 }
@@ -361,7 +361,7 @@ function repeatIn(
   if (!rule)
     throw new Error(
       words
-        ? `Can't read the repeat "${words}". Write it as "every wednesday", "every 2 weeks on mon, thu", "every month on 30" or "every month on the last day". "never" stops it.`
+        ? `Unable to read the repeat "${words}". Write it as "every wednesday", "every 2 weeks on mon, thu", "every month on 30" or "every month on the last day". "never" stops it.`
         : "This task doesn't repeat yet. Give repeat too.",
     );
   const until = !end
@@ -827,7 +827,7 @@ async function tell(
     }
     return `Told ${told} in ${solo ? "this chat" : "the task's chat"}.`;
   } catch {
-    return `Saved, but the message to ${told} couldn't be sent.`;
+    return `Saved, but unable to send the message to ${told}.`;
   }
 }
 
@@ -865,7 +865,7 @@ async function tellFreed(desk: Desk): Promise<string[]> {
           `Told ${who} in ${solo ? "this chat" : `the chat of ${numbers}`}.`,
         );
     } catch {
-      lines.push(`Saved, but the message about ${numbers} couldn't be sent.`);
+      lines.push(`Saved, but unable to send the message about ${numbers}.`);
     }
   }
   return lines;
@@ -932,7 +932,7 @@ async function nextUp(
     ];
   if (task.next && !before?.next)
     return [
-      "The next one couldn't be added yet. That happens by itself when someone opens the channel's tasks.",
+      `Unable to add the next task for repeating task #${task.number}. No action is needed: it will be added automatically the next time someone opens this channel's tasks.`,
     ];
   const next = desk.board.snapshot().tasks.find(isNext);
   return next ? [aboutNextTimer(desk, task, next, false)] : [];

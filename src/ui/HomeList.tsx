@@ -74,7 +74,6 @@ export function HomeList() {
           <section aria-label={about(id).name} key={id}>
             <Head count={its.length}>
               <ChannelButton
-                below
                 hint={(name) => `All tasks in ${name}`}
                 id={id}
                 onClick={() => openPage({ channel: id })}

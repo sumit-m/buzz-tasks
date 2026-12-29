@@ -12,7 +12,7 @@ export const postIn =
     const id = to?.root
       ? messages?.reply(channel, to.root, content, to.mentions)
       : messages?.send(channel, content, to?.mentions);
-    if (!id) throw new Error("The message couldn't be sent.");
+    if (!id) throw new Error("Unable to send the message.");
     return id;
   };
 

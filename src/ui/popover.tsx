@@ -171,13 +171,7 @@ export function Menu({
   );
   return (
     <>
-      {hint ? (
-        <Hint below text={label}>
-          {opener}
-        </Hint>
-      ) : (
-        opener
-      )}
+      {hint ? <Hint text={label}>{opener}</Hint> : opener}
       {open && button.current ? (
         <CloseMenu.Provider value={close}>
           <Popup

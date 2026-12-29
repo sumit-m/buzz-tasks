@@ -339,7 +339,7 @@ export function openBoard(
         open(true);
         return;
       }
-      throw new Error(failed.error ?? "Couldn't load this channel's tasks.");
+      throw new Error(failed.error ?? "Unable to load this channel's tasks.");
     }
     if (!sets.length || sets.some(({ status }) => status === "loading")) return;
     const current = heads();
@@ -467,7 +467,7 @@ export function openBoard(
       (await readHead(recordOf(event)))?.id !== event.id
     )
       throw new Error(
-        "The server didn't respond. Check whether your change was saved.",
+        "Unable to reach the server. Check whether your change was saved.",
       );
     if (refusal && refusal !== "unknown")
       throw new Error(message ?? "The server refused this change.");

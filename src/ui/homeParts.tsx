@@ -144,14 +144,11 @@ export const mayEdit = ({ state }: HomePage, { channel, task }: HomeTask) =>
 
 /** A channel that takes one there. */
 export function ChannelButton({
-  below = false,
   children,
   hint,
   id,
   onClick,
 }: {
-  /** Its hint, for what has buttons above it. */
-  below?: boolean;
   children?: React.ReactNode;
   hint(name: string): string;
   id: string;
@@ -159,7 +156,7 @@ export function ChannelButton({
 }) {
   const about = useChannels();
   return (
-    <Hint below={below} text={hint(about(id).name)}>
+    <Hint text={hint(about(id).name)}>
       <button className="cht-where" onClick={onClick} type="button">
         <ChannelName id={id} size={13} />
         {children}

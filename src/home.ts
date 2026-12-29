@@ -189,7 +189,7 @@ export function openHome(port: HomePort, startOfDay = midnight) {
         return;
       return set({
         status: "error",
-        error: failed.error ?? "Couldn't load your tasks.",
+        error: failed.error ?? "Unable to load your tasks.",
       });
     }
     if (sets.some(({ status }) => status === "loading")) return;
@@ -464,7 +464,7 @@ export function ready(board: Board, signal: AbortSignal): Promise<void> {
       stop();
       ended.removeEventListener("abort", look);
       if (status === "ready") done();
-      else fail(new Error(error ?? "Couldn't load this channel's tasks."));
+      else fail(new Error(error ?? "Unable to load this channel's tasks."));
     };
     const stop = board.subscribe(look);
     ended.addEventListener("abort", look);

@@ -535,7 +535,7 @@ test("a start date is announced, and not after the due date", async () => {
     mia("add", { ...task, start: "2027-02-01", due: "2027-01-31" }),
   ).rejects.toThrow("after the due date");
   await expect(mia("add", { ...task, start: "soon" })).rejects.toThrow(
-    "Can't read the start date",
+    "Unable to read the start date",
   );
   expect(await mia("list")).toContain("No tasks like that.");
 });
@@ -626,7 +626,7 @@ test("a repeat that can't be is refused", async () => {
   const mia = agent("mia");
   const task = { title: "Send the invoices" };
   await expect(mia("add", { ...task, repeat: "now and then" })).rejects.toThrow(
-    "Can't read the repeat",
+    "Unable to read the repeat",
   );
   await expect(
     mia("add", { ...task, repeat: "daily", repeat_until: "2020-01-01" }),

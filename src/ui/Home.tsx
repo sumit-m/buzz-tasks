@@ -67,7 +67,7 @@ function Loaded({
   if (state.status === "loading") return <Note text="Loading tasks…" />;
   if (state.status === "error" && !state.tasks.length)
     return (
-      <Note text={state.error ?? "Couldn't load your tasks."}>
+      <Note text={state.error ?? "Unable to load your tasks."}>
         <services.ui.Button onClick={home.retry} size="sm" variant="subtle">
           Try again
         </services.ui.Button>

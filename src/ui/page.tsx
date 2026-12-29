@@ -73,18 +73,15 @@ export const UiContext = React.createContext<HostUi | undefined>(undefined);
 /** The app's own tooltip on `children`, one element of ours; none without
  * `text`. Only for what isn't said in it or beside it. */
 export function Hint({
-  below = false,
   children,
   text,
 }: {
-  /** For what has the tab's own row above it. */
-  below?: boolean;
   children: React.ReactElement;
   text: string;
 }) {
   const ui = React.useContext(UiContext);
   return ui && text ? (
-    <ui.Tooltip content={text} side={below ? "bottom" : "top"}>
+    <ui.Tooltip content={text} side="bottom">
       {children}
     </ui.Tooltip>
   ) : (
@@ -304,11 +301,11 @@ export function useChanges() {
     try {
       await tellAssigned(board, channel, task, people, post);
     } catch {
-      failed(new Error("Assigned, but the message couldn't be sent."));
+      failed(new Error("Assigned, but unable to send the message."));
     }
   };
   const unsent = () =>
-    failed(new Error("Saved, but the message couldn't be sent."));
+    failed(new Error("Saved, but unable to send the message."));
   /** Sets or clears when work should start, with what else goes along, and tells
    * the agents that have the task. False when it wasn't saved. */
   const setStart = async (
@@ -403,7 +400,7 @@ export function useChanges() {
         post,
       );
       if (!(await board.messageArrives(sent)))
-        throw new Error("The message couldn't be sent.");
+        throw new Error("Unable to send the message.");
       const over = { waiting: undefined };
       if (board.can("editTasks"))
         settle(await board.editTask(task, over), over);
