@@ -389,7 +389,7 @@ describe("permissions", () => {
       ),
     );
     await new Promise((done) => setTimeout(done, 20));
-    const late = await as("gus");
+    const late = await as("max");
     for (const board of [adam, mia, late])
       expect(board.snapshot().permissions).toMatchObject({
         addTasks: "admins",
@@ -462,6 +462,12 @@ describe("lanes", () => {
         "Canceled",
       ]),
     );
+  });
+
+  test("a guest, who isn't told who the admins are, sees them too", async () => {
+    const { as } = channel();
+    await (await as("adam")).editLanes({ rename: "todo", name: "Next" });
+    expect(laneNames(await as("gus"))).toContain("Next");
   });
 
   test("two admins' changes at once both count", async () => {

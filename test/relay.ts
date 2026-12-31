@@ -58,16 +58,20 @@ export function fakeRelay(owner = "olive") {
       (event) => !isDeletion(event) && matches(event, filter),
     );
 
-  function read(filter: Filter): RelayEvent[] {
+  function read(filter: Filter, viewer: string): RelayEvent[] {
     if (over-- > 0) throw new Error(over % 2 ? OVER_LIMIT : PAUSED);
     const limit = filter.limit as number;
     if (!(limit >= 1 && limit <= 500))
       throw new Error("Relay read limit must be between 1 and 500");
     const from = (filter.offset as number | undefined) ?? 0;
-    return all(filter).slice(from, from + limit);
+    return all(filter, viewer).slice(from, from + limit);
   }
-  function all(filter: Filter): RelayEvent[] {
+  function all(filter: Filter, viewer: string): RelayEvent[] {
     const kinds = filter.kinds as number[];
+    // Guests are told nobody's role but their own.
+    const guest = [undefined, "guest"].includes(roles.get(viewer));
+    const told = [...roles].filter(([who]) => !guest || who === viewer);
+    if (guest && kinds.some((kind) => kind >= 9000 && kind <= 9022)) return [];
     if (kinds.includes(39002))
       return [
         {
@@ -76,7 +80,7 @@ export function fakeRelay(owner = "olive") {
           kind: 39002,
           created_at: clock,
           content: "",
-          tags: [...roles].map(([who, role]) => ["p", who, "", role]),
+          tags: told.map(([who, role]) => ["p", who, "", role]),
         },
         {
           id: "channel",
@@ -210,7 +214,7 @@ export function fakeRelay(owner = "olive") {
         channel: CHANNEL,
         viewer,
         relay: "relay",
-        read: async (filter) => read(filter),
+        read: async (filter) => read(filter, viewer),
         save: async (template) => {
           const before = this.beforeSave;
           this.beforeSave = undefined;

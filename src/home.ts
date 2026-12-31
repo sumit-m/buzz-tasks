@@ -11,6 +11,7 @@ import {
   may,
   type Permissions,
   type Roster,
+  rolesHidden,
   rosterOf,
 } from "./roles.ts";
 import {
@@ -150,7 +151,10 @@ export function openHome(port: HomePort, startOfDay = midnight) {
         // A setting by someone who may not make it counts for nothing. The
         // board looks up the last one that does; here the defaults will do.
         const trusted = (event: RelayEvent | undefined) =>
-          event && isAdmin(roster.get(event.pubkey)) ? event : undefined;
+          event &&
+          (rolesHidden(roster.get(viewer)) || isAdmin(roster.get(event.pubkey)))
+            ? event
+            : undefined;
         const allowed = trusted(of(id, TYPE.permissions));
         const permissions: Permissions =
           (allowed && permissionsOf(allowed)) ?? DEFAULT_PERMISSIONS;

@@ -30,6 +30,12 @@ export const DEFAULT_PERMISSIONS: Permissions = {
 export const isAdmin = (role: Role | undefined) =>
   role === "owner" || role === "admin";
 
+/** Whether the relay keeps from someone with `role` who has which role: from a
+ * channel's guests, and from people outside it. They change nothing, so what
+ * was saved last will do for them. */
+export const rolesHidden = (role: Role | undefined) =>
+  !role || role === "guest";
+
 /** Whether `role` may do `action`. Changing permissions is always the owner's
  * and admins'; without a role, or as a guest, nothing is allowed. */
 export function may(

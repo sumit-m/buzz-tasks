@@ -181,8 +181,8 @@ export async function atBoard<T>(
       board.subscribe(look);
       look();
     });
-    const { hasTasks, roster } = board.snapshot();
-    if (!roster.size)
+    const { found, hasTasks } = board.snapshot();
+    if (!found)
       throw new Error("There is no such channel, or you can't see it.");
     if (!hasTasks)
       throw new Error("Direct messages have no tasks. Give a channel.");

@@ -30,6 +30,7 @@ import {
   type Role,
   type Roster,
   roleAt,
+  rolesHidden,
   rosterOf,
 } from "./roles.ts";
 import {
@@ -89,6 +90,8 @@ export type BoardState = Readonly<{
   role: Role | undefined;
   archived: boolean;
   /** False in direct messages, among others. */
+  /** Whether the relay knows the channel and lets the viewer see it. */
+  found: boolean;
   hasTasks: boolean;
   /** A Solo chat. The app keeps those to one conversation: a thread in it
    * can't be answered, so its tasks have no chats of their own. */
@@ -172,6 +175,7 @@ export function openBoard(
     roster: new Map(),
     role: undefined,
     archived: false,
+    found: true,
     hasTasks: true,
     solo: false,
   };
@@ -249,6 +253,7 @@ export function openBoard(
    * write in the channel can overwrite it on the relay. */
   const trusted = new Map<string, RelayEvent | undefined>();
   const wasAdmin = async (event: RelayEvent) => {
+    if (rolesHidden(state.role)) return true;
     if (isAdmin(state.roster.get(event.pubkey))) return true;
     const changes = await Promise.all([
       read({ kinds: [CREATED], "#h": [channel], limit: 1 }),
@@ -413,6 +418,7 @@ export function openBoard(
       roster,
       role: roster.get(viewer),
       archived: !!about && tag(about, "archived") === "true",
+      found: !!about,
       hasTasks: hasTasks((about && tag(about, "t")) ?? "stream"),
       solo: !!about?.tags.some(
         ([name, value]) => name === "t" && value === SOLO,
