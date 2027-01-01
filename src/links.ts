@@ -1,6 +1,7 @@
 /** Addresses of a channel's tasks, and the message that tells someone about
  * one. */
 import type { Freed, Held } from "./blocks.ts";
+import type { Complete } from "./subtasks.ts";
 import { PLUGIN_ID, type Task } from "./task.ts";
 
 export const PAGE = "tasks";
@@ -121,6 +122,7 @@ export function startMessage(
           : `Start #${number} now${then && ` instead of on ${then}`}. If you set a timer for it, delete it.`;
   return `${called(names)} ${text}\n${at(task, channel)}`;
 }
+/** In the form of "Tasks #2 and #5". */
 const tasksNamed = (tasks: readonly Pick<Task, "number">[]) => {
   const numbers = tasks.map(({ number }) => `#${number}`);
   const last = numbers.pop();
@@ -158,6 +160,23 @@ export const freedMessage = (
   freed: Freed,
   channel: string,
 ) => `${called(names)} ${freedText(freed)}\n${at(freed.task, channel)}`;
+
+/** That the subtasks of a task are over, for whoever finishes it. */
+export function completeText({ canceled, none, task }: Complete): string {
+  const it = `Task #${task.number}`;
+  if (none)
+    return `All subtasks for ${it} were canceled. Check whether the task is still needed.`;
+  const without = canceled.length
+    ? ` ${tasksNamed(canceled)} ${canceled.length > 1 ? "were" : "was"} canceled.`
+    : "";
+  return `All subtasks for ${it} are complete.${without} Check the combined results to ensure everything works together before finishing the task.`;
+}
+export const completeMessage = (
+  names: readonly string[],
+  complete: Complete,
+  channel: string,
+) =>
+  `${called(names)} ${completeText(complete)}\n${at(complete.task, channel)}`;
 
 /** Asks agents again that haven't said they set a timer. */
 export const againMessage = (

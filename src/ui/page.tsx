@@ -12,7 +12,7 @@ import {
   tellStart,
   tellWaiting,
 } from "../chat.ts";
-import { type Item, ticked } from "../checklist.ts";
+import { type Item, ticked, withoutItem, wordsOf } from "../checklist.ts";
 import { linkTo } from "../links.ts";
 import {
   forNext,
@@ -23,6 +23,7 @@ import {
 } from "../repeat.ts";
 import { laneFor } from "../settings.ts";
 import { isUnstarted, seconds } from "../start.ts";
+import { type Families, openParts } from "../subtasks.ts";
 import {
   PLUGIN_ID,
   type Task,
@@ -44,6 +45,10 @@ export type Page = Readonly<{
   today: string;
   /** Tasks that wait for an unfinished one. */
   blocked: ReadonlySet<string>;
+  families: Families;
+  /** Asks what becomes of the unfinished subtasks of `task`, then saves
+   * `changes`, which finish it. */
+  finishParts(task: Task, changes: Partial<TaskFields>): void;
   openTask(id: string | undefined): void;
   /** Opens what another plugin shows in a panel beside the conversation in
    * view; false when none is, or no plugin shows it. */
@@ -220,6 +225,7 @@ const FIELD_NAME: Partial<Record<keyof TaskFields, string>> = {
   start: "start date",
   repeat: "repeat",
   doneWhen: "“done when”",
+  parent: "“subtask of”",
   refs: "links",
   waiting: "“waiting for”",
 };
@@ -230,7 +236,17 @@ export const ForAllContext = React.createContext(false);
 /** Runs changes, with a notice for what went wrong. */
 export function useChanges() {
   const forAll = React.useContext(ForAllContext);
-  const { board, channel, closeTask, session, state, ui, viewer } = usePage();
+  const {
+    board,
+    channel,
+    closeTask,
+    families,
+    finishParts,
+    session,
+    state,
+    ui,
+    viewer,
+  } = usePage();
   const { person } = useMembers();
   const failed = (reason: unknown) => {
     ui.toast({ message: messageOf(reason), tone: "error" });
@@ -258,11 +274,41 @@ export function useChanges() {
       action: { label: "Use mine", onClick: () => void again(task) },
     });
   };
-  const edit = (task: Task, changes: Partial<TaskFields>): Promise<boolean> =>
-    attempt(async () => {
-      settle(await board.editTask(task, changes, forAll), changes);
+  /** Also false while a dialog asks about the task's subtasks. */
+  const edit = async (
+    task: Task,
+    changes: Partial<TaskFields>,
+  ): Promise<boolean> => {
+    if (board.leftBy(task, changes).length) {
+      finishParts(task, changes);
+      return false;
+    }
+    return attempt(async () => {
+      const result = await board.editTask(task, changes, forAll);
+      settle(result, changes);
+      if (result.status === "saved") offerCancel(task, result.task);
       if (forAll) await editNewest(task, changes);
     });
+  };
+  /** A canceled task leaves its subtasks as they are, unless the person wants
+   * them canceled too. */
+  const offerCancel = (before: Task, after: Task) => {
+    const { lanes } = state;
+    const to = laneFor(lanes, after);
+    const parts = openParts(after.id, families, lanes);
+    if (to.type !== "canceled" || !parts.length) return;
+    if (laneFor(lanes, before).type === "canceled") return;
+    const many = parts.length > 1;
+    ui.toast({
+      message: `#${after.number} is canceled, but ${many ? `${parts.length} subtasks aren’t` : "1 subtask isn’t"} finished.`,
+      action: {
+        label: many ? "Cancel them too" : "Cancel it too",
+        onClick: () => {
+          for (const part of parts) void edit(part, { lane: to.id });
+        },
+      },
+    });
+  };
   /** The next one is a task of its own already once `task` has started. */
   const editNewest = async (task: Task, changes: Partial<TaskFields>) => {
     const newest = newestOf(task, state.tasks);
@@ -289,6 +335,30 @@ export function useChanges() {
           "That item is gone: someone else changed the checklist in the meantime.",
         );
     });
+  /** Adds a subtask, in the lane of work to be done. */
+  const addPart = (
+    task: Task,
+    fields: Pick<TaskFields, "title"> & Partial<TaskFields>,
+  ) =>
+    attempt(() =>
+      board.addTask({
+        ...fields,
+        parent: task.id,
+        lane: state.lanes.lanes.find(({ type }) => type === "todo")?.id,
+      }),
+    );
+  /** Makes an item of its checklist a subtask, with what is below it. */
+  const split = async (task: Task, item: Item): Promise<boolean> => {
+    const { below, notes } = withoutItem(task.notes, item);
+    const title = wordsOf(item.text);
+    const rest = [title === item.text ? "" : item.text, below];
+    return (
+      (await addPart(task, {
+        title: title || item.text,
+        notes: rest.filter(Boolean).join("\n\n"),
+      })) && edit(task, { notes })
+    );
+  };
   const post = postIn(session, channel);
   const startChat = (task: Task) =>
     attempt(() => newChat(board, channel, task, post));
@@ -437,6 +507,7 @@ export function useChanges() {
       ui.toast({ message: done });
     });
   return {
+    addPart,
     archive,
     attempt,
     copy,
@@ -446,6 +517,7 @@ export function useChanges() {
     reply,
     setRepeat,
     setStart,
+    split,
     startChat,
     startNow,
     tell,

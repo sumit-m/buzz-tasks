@@ -90,6 +90,8 @@ const LOADING: HomeState = {
   partial: false,
   tasks: [],
   channels: new Map(),
+  parents: new Map(),
+  progress: new Map(),
 };
 const nothing = () => () => {};
 

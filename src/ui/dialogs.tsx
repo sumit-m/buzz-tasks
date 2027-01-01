@@ -13,6 +13,7 @@ import {
   LabelChoices,
   LaneChoices,
   ModuleChoices,
+  ParentChoices,
   PeopleChoices,
   PriorityChoices,
   quietLabel,
@@ -30,7 +31,13 @@ import {
 } from "./page.tsx";
 import { RepeatChoices } from "./repeats.tsx";
 
-const Title = ({ children, icon }: { children: string; icon: IconName }) => (
+export const Title = ({
+  children,
+  icon,
+}: {
+  children: string;
+  icon: IconName;
+}) => (
   <span className="cht cht-dialog-title">
     <Icon name={icon} size={18} />
     {children}
@@ -78,6 +85,7 @@ export function NewTask({
       lane: undefined,
       labels: [],
       module: undefined,
+      parent: undefined,
       assignees: task.assignees.filter((pubkey) => state.roster.has(pubkey)),
     });
   }
@@ -250,6 +258,13 @@ export function NewTask({
               <ModuleChoices
                 onChange={([id]) => set({ module: id })}
                 value={task.module ? [task.module] : []}
+              />,
+            )}
+            {row(
+              "Subtask of",
+              <ParentChoices
+                onChange={(parent) => set({ parent })}
+                value={task.parent}
               />,
             )}
             {others && !task.start ? (

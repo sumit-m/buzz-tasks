@@ -1,9 +1,10 @@
 /** One open board a channel, shared by its tab and the cards in chats, and
  * which task each channel's tab shows. */
 import type { Blocks } from "./blocks.ts";
-import { type Board, openBoard } from "./board.ts";
+import { type Board, openBoard, type Reopened } from "./board.ts";
 import { portOf } from "./host.ts";
 import type { Place } from "./links.ts";
+import type { Complete } from "./subtasks.ts";
 import type { Task } from "./task.ts";
 import type { PageSession as Session } from "./ui/host.ts";
 
@@ -24,8 +25,14 @@ type Announce<T> = (
   channel: string,
   what: T,
 ) => void;
-/** The next one of a series was added; tasks were held up or freed. */
-type Announcers = Readonly<{ next: Announce<Task>; blocks: Announce<Blocks> }>;
+/** The next one of a series was added; tasks were held up or freed; a task's
+ * subtasks are over; a finished task went on, which only the viewer hears. */
+type Announcers = Readonly<{
+  next: Announce<Task>;
+  blocks: Announce<Blocks>;
+  complete: Announce<Complete>;
+  reopened(board: Board, what: Reopened): void;
+}>;
 
 export function createBoards(announce: Announcers) {
   const held = new Map<string, Held>();
@@ -47,6 +54,9 @@ export function createBoards(announce: Announcers) {
           onNext: (task) => announce.next(session, board, channel, task),
           onBlocks: (blocks) =>
             announce.blocks(session, board, channel, blocks),
+          onComplete: (complete) =>
+            announce.complete(session, board, channel, complete),
+          onReopened: (reopened) => announce.reopened(board, reopened),
           tends: true,
         });
         entry = { board, session, uses: 0 };

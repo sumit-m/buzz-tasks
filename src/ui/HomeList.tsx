@@ -6,6 +6,7 @@ import type { HomeTask } from "../home.ts";
 import {
   ChannelButton,
   ChannelName,
+  FamilyOf,
   OpenTitle,
   RED,
   useChannels,
@@ -74,6 +75,7 @@ export function HomeList() {
           <section aria-label={about(id).name} key={id}>
             <Head count={its.length}>
               <ChannelButton
+                className="cht-hpill"
                 hint={(name) => `All tasks in ${name}`}
                 id={id}
                 onClick={() => openPage({ channel: id })}
@@ -127,8 +129,9 @@ function Row({ one }: { one: HomeTask }) {
         <PriorityMark priority={priority} size={12} />
         <RepeatMark task={one.task} />
       </span>
-      <span className="cht-title">
+      <span className="cht-title cht-htitle">
         <OpenTitle one={one} />
+        <FamilyOf one={one} />
       </span>
       {wait ? (
         <span className="cht-waits-line">
@@ -146,7 +149,7 @@ function Row({ one }: { one: HomeTask }) {
       ) : null}
       {by === "date" ? (
         <span className="cht-hchannel">
-          <ChannelName id={one.channel} />
+          <ChannelName id={one.channel} size={14} />
         </span>
       ) : null}
       <span className="cht-faces">

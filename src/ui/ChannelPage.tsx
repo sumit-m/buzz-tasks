@@ -6,6 +6,9 @@ import type { Boards } from "../boards.ts";
 import { dayOf } from "../dates.ts";
 import type { Place } from "../links.ts";
 import { blockedTasks } from "../relations.ts";
+import { familiesOf } from "../subtasks.ts";
+import type { Task, TaskFields } from "../task.ts";
+import { FinishParts } from "./FinishParts.tsx";
 import type { Homes } from "./homes.ts";
 import type {
   Conversation,
@@ -120,6 +123,11 @@ export function ChannelPage({
     () => blockedTasks(tasks, lanes),
     [tasks, lanes],
   );
+  const families = React.useMemo(() => familiesOf(tasks), [tasks]);
+  const [finishing, setFinishing] = React.useState<{
+    task: Task;
+    changes: Partial<TaskFields>;
+  }>();
   if (state.status === "error" && !state.tasks.length)
     return frame(
       <Note text={state.error ?? "Unable to load tasks."}>
@@ -143,6 +151,8 @@ export function ChannelPage({
     state,
     today,
     blocked,
+    families,
+    finishParts: (task, changes) => setFinishing({ task, changes }),
     openBeside: (target) => services.openBeside(target, channel),
     openTask: openTask ?? ((task) => boards.show({ channel, task })),
     closeTask:
@@ -154,7 +164,16 @@ export function ChannelPage({
   };
   return (
     <UiContext.Provider value={ui}>
-      <PageProvider value={page}>{children}</PageProvider>
+      <PageProvider value={page}>
+        {children}
+        {finishing ? (
+          <FinishParts
+            {...finishing}
+            key={finishing.task.id}
+            onClose={() => setFinishing(undefined)}
+          />
+        ) : null}
+      </PageProvider>
     </UiContext.Provider>
   );
 }

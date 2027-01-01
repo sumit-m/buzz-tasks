@@ -24,6 +24,7 @@ export const FIELDS = [
   "Type",
   "Labels",
   "Module",
+  "Subtask of",
   "Start date",
   "Due date",
   "Repeats",
@@ -41,6 +42,7 @@ const ICON: Record<FieldName | "Channel", React.ReactNode> = {
   "Due date": <Icon name="calendar" />,
   Repeats: <Icon name="repeat" />,
   Module: <Icon name="module" />,
+  "Subtask of": <Icon name="stack" />,
 };
 /** Several values, with a + to change them, rather than one to press. */
 const MANY: readonly string[] = ["Assigned to", "Labels"];
@@ -67,33 +69,71 @@ export function FieldRow({
   choices?: React.ReactNode;
   name: FieldName;
 }) {
-  const many = MANY.includes(name);
   const empty = nothing(name);
   return (
     <>
       <div className="cht-field" data-below={below ? "" : undefined}>
         <FieldLabel name={name} />
-        <span className="cht-value">
-          {many || !choices
-            ? (children ??
-              (choices ? null : <span className="cht-none">{empty}</span>))
-            : null}
-          {choices ? (
+        {!choices ? (
+          <span className="cht-value">
+            {children ?? <span className="cht-none">{empty}</span>}
+          </span>
+        ) : MANY.includes(name) ? (
+          <Values choices={choices} name={name}>
+            {children}
+          </Values>
+        ) : (
+          <span className="cht-value">
             <Menu
               align="end"
-              className={many ? "cht-plus" : "cht-control"}
+              className="cht-control"
               label={name}
-              trigger={
-                many ? <Icon name="plus" size={12} /> : (children ?? empty)
-              }
+              trigger={children ?? empty}
             >
               {choices}
             </Menu>
-          ) : null}
-        </span>
+          </span>
+        )}
       </div>
       {below}
     </>
+  );
+}
+
+/** Any of several values, and the + beside the last, opens what they can be. */
+function Values({
+  children,
+  choices,
+  name,
+}: {
+  children: React.ReactNode;
+  choices: React.ReactNode;
+  name: FieldName;
+}) {
+  const values = React.Children.toArray(children);
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: the + does the same
+    // biome-ignore lint/a11y/useKeyWithClickEvents: and takes keys
+    <span
+      className="cht-value cht-many"
+      onClick={({ currentTarget, target }) => {
+        if ((target as Element).closest(".cht-chip"))
+          currentTarget.querySelector<HTMLElement>(".cht-plus")?.click();
+      }}
+    >
+      {values.slice(0, -1)}
+      <span className="cht-last">
+        {values.slice(-1)}
+        <Menu
+          align="end"
+          className="cht-plus"
+          label={name}
+          trigger={<Icon name="plus" size={14} />}
+        >
+          {choices}
+        </Menu>
+      </span>
+    </span>
   );
 }
 
@@ -154,6 +194,14 @@ export function useValues(): (
       case "Module": {
         const module = state.modules.find(({ id }) => id === task.module);
         return module ? <span className="cht-cut">{module.name}</span> : null;
+      }
+      case "Subtask of": {
+        const parent = state.tasks.find(({ id }) => id === task.parent);
+        return parent ? (
+          <span className="cht-cut">
+            #{parent.number} {parent.title}
+          </span>
+        ) : null;
       }
       case "Start date":
         return task.start ? (

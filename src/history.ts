@@ -179,6 +179,19 @@ export function changesOf(
       "Assigned",
       "Unassigned",
     ]),
+    ...(before.parent === after.parent
+      ? []
+      : [
+          {
+            field: "parent" as const,
+            text: after.parent
+              ? `Made it a subtask of ${names.task(after.parent)}`
+              : "Made it a separate task",
+            ...(before.parent && after.parent
+              ? { was: names.task(before.parent) }
+              : {}),
+          },
+        ]),
     ...set("kind", "type", capital(before.kind), capital(after.kind)),
     ...set(
       "priority",

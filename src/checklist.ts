@@ -33,6 +33,36 @@ export function itemsIn(notes: string): Item[] {
   return items;
 }
 
+/** `notes` without that item and what is indented below it, which comes as
+ * text of its own. */
+export function withoutItem(
+  notes: string,
+  { at }: Item,
+): Readonly<{ notes: string; below: string }> {
+  const lines = notes.split("\n");
+  const row = notes.slice(0, at).split("\n").length - 1;
+  const depth = (line = "") => line.length - line.trimStart().length;
+  let end = row + 1;
+  for (let next = end; next < lines.length; next++) {
+    if (!lines[next]?.trim()) continue;
+    if (depth(lines[next]) <= depth(lines[row])) break;
+    end = next + 1;
+  }
+  const below = lines.slice(row + 1, end);
+  const edge = Math.min(...below.filter((line) => line.trim()).map(depth));
+  return {
+    notes: lines.toSpliced(row, end - row).join("\n"),
+    below: below.map((line) => line.slice(edge)).join("\n"),
+  };
+}
+
+/** An item's words without their Markdown, to be a title. */
+export const wordsOf = (text: string) =>
+  text
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\*\*|__|~~|`/g, "")
+    .trim();
+
 export const ticked = (notes: string, { at }: Item, done: boolean) =>
   notes.slice(0, at) + (done ? "x" : " ") + notes.slice(at + 1);
 

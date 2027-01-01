@@ -11,11 +11,12 @@ import {
 import type { HomeTask } from "../home.ts";
 import type { Place } from "../links.ts";
 import { COLORS } from "../settings.ts";
+import { UnfinishedParts } from "../subtasks.ts";
 import type { Everywhere } from "./homes.ts";
 import type { HostUi } from "./host.ts";
 import { Icon, type IconName, PriorityMark } from "./icons.tsx";
 import { Hint, messageOf, UNDO_MS } from "./page.tsx";
-import { Face, RepeatMark } from "./parts.tsx";
+import { Face, ParentName, ProgressChip, RepeatMark } from "./parts.tsx";
 
 export type HomePage = Everywhere &
   Readonly<{
@@ -23,6 +24,10 @@ export type HomePage = Everywhere &
     agenda: Agenda;
     /** The task whose panel is open. */
     openId: string | undefined;
+    /** The parent or subtasks of that one. */
+    related: ReadonlySet<string>;
+    /** Asks what becomes of its unfinished subtasks, then finishes it. */
+    finishParts(one: HomeTask): void;
     open(one: HomeTask | undefined): void;
     openPage(place?: Place): void;
   }>;
@@ -80,14 +85,14 @@ export function ChannelPill({ id }: { id: string }) {
   const { tint } = useChannels()(id);
   return (
     <span className="cht-hpill" data-color={tint}>
-      <ChannelName id={id} />
+      <ChannelName id={id} size={14} />
     </span>
   );
 }
 
 /** Finishes a task, or puts it back, with a notice that can undo it. */
 export function useHomeChanges() {
-  const { home, ui } = useHomePage();
+  const { finishParts, home, state, ui } = useHomePage();
   const attempt = async (work: () => Promise<unknown>): Promise<boolean> => {
     try {
       await work();
@@ -108,12 +113,22 @@ export function useHomeChanges() {
       );
     return { ...one, task: result.task };
   };
-  const finish = (one: HomeTask) =>
+  const finish = async (one: HomeTask) => {
+    const isPart = ({ lane, task }: HomeTask) =>
+      lane !== "done" && state.parents.get(task.id)?.id === one.task.id;
+    return state.tasks.some(isPart) ? finishParts(one) : finishAlone(one);
+  };
+  const finishAlone = (one: HomeTask) =>
     attempt(async () => {
       const { lane, order, waiting } = one.task;
       const over = await edit(one, ({ lanes }) => ({
         lane: lanes.find(({ type }) => type === "done")?.id,
-      }));
+      })).catch((reason) => {
+        // Those that aren't known here.
+        if (reason instanceof UnfinishedParts) finishParts(one);
+        else throw reason;
+      });
+      if (!over) return;
       ui.toast({
         message: `#${one.task.number} finished.`,
         duration: UNDO_MS,
@@ -145,20 +160,27 @@ export const mayEdit = ({ state }: HomePage, { channel, task }: HomeTask) =>
 /** A channel that takes one there. */
 export function ChannelButton({
   children,
+  className = "cht-where",
   hint,
   id,
   onClick,
 }: {
   children?: React.ReactNode;
+  className?: string;
   hint(name: string): string;
   id: string;
   onClick(): void;
 }) {
-  const about = useChannels();
+  const { name, tint } = useChannels()(id);
   return (
-    <Hint text={hint(about(id).name)}>
-      <button className="cht-where" onClick={onClick} type="button">
-        <ChannelName id={id} size={13} />
+    <Hint text={hint(name)}>
+      <button
+        className={className}
+        data-color={tint}
+        onClick={onClick}
+        type="button"
+      >
+        <ChannelName id={id} size={14} />
         {children}
       </button>
     </Hint>
@@ -215,32 +237,21 @@ export function When({ one }: { one: HomeTask }) {
   );
 }
 
-/** Who else has it: an agent at work by name, others by their face. */
+/** Who else has it, as far as they are shown. */
+export const holdersOf = ({ lane, task }: HomeTask, viewer: string) =>
+  lane === "done"
+    ? []
+    : task.assignees.filter((pubkey) => pubkey !== viewer).slice(0, 3);
 export function Holders({ one }: { one: HomeTask }) {
   const { person, viewer } = useHomePage();
-  const others = one.task.assignees.filter((pubkey) => pubkey !== viewer);
-  const [first] = others;
-  if (!first || one.lane === "done") return null;
-  const agent = person(first);
-  if (
-    agent.agent &&
-    one.lane === "doing" &&
-    !one.task.waiting &&
-    others.length === 1
-  )
-    return (
-      <span className="cht-hon">
-        <Face hint person={agent} />
-        <span>{agent.name} is on it</span>
-      </span>
-    );
-  return (
+  const holders = holdersOf(one, viewer);
+  return holders.length ? (
     <span className="cht-faces">
-      {others.slice(0, 3).map((pubkey) => (
+      {holders.map((pubkey) => (
         <Face hint key={pubkey} person={person(pubkey)} />
       ))}
     </span>
-  );
+  ) : null;
 }
 
 /** What it waits for: `mine` when that is the viewer's answer. */
@@ -265,10 +276,11 @@ export function useWait(
 /** A row or card opens its task on a press anywhere, and from the keyboard by
  * its title. */
 export const useOpener = (one: HomeTask) => {
-  const { open, openId } = useHomePage();
+  const { open, openId, related } = useHomePage();
   const selected = openId === one.task.id;
   return {
     "data-home": one.task.id,
+    "data-related": related.has(one.task.id) || undefined,
     "data-selected": selected || undefined,
     onClick: () => open(selected ? undefined : one),
   };
@@ -291,9 +303,23 @@ export const Priority = ({ one }: { one: HomeTask }) =>
   one.task.priority === "none" ? null : (
     <PriorityMark priority={one.task.priority} size={14} />
   );
+/** What it is a subtask of, or how many of its own are done. */
+export function FamilyOf({ one: { task } }: { one: HomeTask }) {
+  const { state } = useHomePage();
+  const progress = state.progress.get(task.id);
+  return (
+    <>
+      <ParentName parent={state.parents.get(task.id)} />
+      {progress?.all ? (
+        <ProgressChip partial={state.partial} progress={progress} />
+      ) : null}
+    </>
+  );
+}
 export const TitleLine = ({ one }: { one: HomeTask }) => (
   <span className="cht-htitle">
     <OpenTitle one={one} />
+    <FamilyOf one={one} />
     <Priority one={one} />
     <RepeatMark task={one.task} />
   </span>

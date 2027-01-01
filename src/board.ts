@@ -40,6 +40,7 @@ import {
   type Label,
   type LaneChange,
   type Lanes,
+  type LaneType,
   labelOf,
   laneFor,
   lanesOf,
@@ -54,6 +55,16 @@ import {
   withFields,
 } from "./settings.ts";
 import { isStarted } from "./start.ts";
+import {
+  type Complete,
+  familiesOf,
+  finishes,
+  isOpen,
+  notPartOf,
+  openParts,
+  partsChanged,
+  UnfinishedParts,
+} from "./subtasks.ts";
 import {
   NEW_TASK,
   rebase,
@@ -119,6 +130,18 @@ export type DeletedTask = Readonly<{
   at: number;
 }>;
 
+/** What becomes of a subtask when the task it is part of is finished first:
+ * it stays as a task of its own, or ends with it. */
+export type Answer = "keep" | "finish" | "cancel";
+/** A task as it was and as it was saved. */
+export type Step = Readonly<{ was: Task; now: Task }>;
+/** A finished task that went on again, for the subtask that isn't finished. */
+export type Reopened = Readonly<{
+  parent: Step;
+  /** `was` is missing for one just added. */
+  part: Readonly<{ was?: Task; now: Task }>;
+}>;
+
 export type Board = ReturnType<typeof openBoard>;
 
 const ATTEMPTS = 8;
@@ -144,6 +167,10 @@ export type BoardOptions = Readonly<{
   onNext?: (task: Task) => void;
   /** Told what a change saved here holds up or lets go on. */
   onBlocks?: (blocks: Blocks) => void;
+  /** Told when a change saved here ends the last subtask of a task. */
+  onComplete?: (complete: Complete) => void;
+  /** Told when it put a finished task back in progress. */
+  onReopened?: (reopened: Reopened) => void;
   /** Also adds those that others should have: they closed Buzz too soon, or
    * have a version without series. */
   tends?: boolean;
@@ -154,7 +181,9 @@ export function openBoard(
   {
     now = () => Math.floor(Date.now() / 1000),
     onBlocks,
+    onComplete,
     onNext,
+    onReopened,
     tends = false,
   }: BoardOptions = {},
 ) {
@@ -607,16 +636,81 @@ export function openBoard(
     const blocks = blocksOf(state.tasks, state.lanes, was, now);
     if (blocks.freed.length || blocks.held.length) onBlocks(blocks);
   }
+  /** The subtasks beside the one that `was` becoming `now` ended, read again:
+   * of two people who end the last two at once, each sees the other's open.
+   * Undefined when another ended later, whose change it is to tell. */
+  async function withSiblings(was: Task | undefined, now: Task | undefined) {
+    const { lanes, tasks } = state;
+    const goesOn = now && now.parent === was?.parent && isOpen(now, lanes);
+    if (!was?.parent || !isOpen(was, lanes) || goesOn) return tasks;
+    const open = openParts(was.parent, familiesOf(tasks), lanes)
+      .map(({ id }) => id)
+      .filter((id) => id !== was.id);
+    if (!open.length) return tasks;
+    const heads = new Map(
+      (await readHeads(open).catch(() => [])).map((event) => [
+        recordOf(event),
+        isDeletion(event) ? undefined : taskOf(event),
+      ]),
+    );
+    const ended = now?.updatedAt ?? Number.POSITIVE_INFINITY;
+    const isLater = (task: Task | undefined) =>
+      !!task && !isOpen(task, lanes) && task.updatedAt > ended;
+    return [...heads.values()].some(isLater)
+      ? undefined
+      : tasks.flatMap((task) =>
+          heads.has(task.id) ? (heads.get(task.id) ?? []) : task,
+        );
+  }
+  /** What a change to a subtask means for the task it is part of. */
+  async function followUp(was: Task | undefined, now: Task | undefined) {
+    const tasks = await withSiblings(was, now);
+    if (!tasks) return;
+    const { complete, reopens } = partsChanged(tasks, state.lanes, was, now);
+    if (complete) onComplete?.(complete);
+    const doing = state.lanes.lanes.find(({ type }) => type === "doing");
+    if (!reopens || !now || !doing || !can("editTasks")) return;
+    const result = await saveChanges(reopens, { lane: doing.id }).catch(
+      () => undefined,
+    );
+    if (result?.status === "saved")
+      onReopened?.({
+        parent: { was: reopens, now: result.task },
+        part: { ...(was && { was }), now },
+      });
+  }
+  function checkParent(
+    task: Pick<Task, "id" | "number"> | undefined,
+    id: string | undefined,
+  ) {
+    if (!id) return;
+    const parent = state.tasks.find((other) => other.id === id);
+    if (!parent) throw new Error("There is no such task any more.");
+    const reason = notPartOf(task, parent, familiesOf(state.tasks));
+    if (reason) throw new Error(reason);
+  }
+  /** The unfinished subtasks that keep `changes` from finishing `task`. */
+  function leftBy(
+    { id }: Pick<Task, "id">,
+    changes: Partial<TaskFields>,
+  ): readonly Task[] {
+    const task = state.tasks.find((other) => other.id === id);
+    return task && finishes(task, { ...task, ...changes }, state.lanes)
+      ? openParts(id, familiesOf(state.tasks), state.lanes)
+      : [];
+  }
   async function addTask(
     fields: Partial<TaskFields> & Pick<TaskFields, "title">,
   ): Promise<Task> {
     check("addTasks");
+    checkParent(undefined, fields.parent);
     const task: TaskFields = { ...NEW_TASK, ...fields };
     let number = highest() + 1;
     for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
       const added = await create(task, number);
       if (added) {
         changed(undefined, added);
+        await followUp(undefined, added);
         // One that starts at once has a next one already.
         if (owes(added)) await editTask(added, {});
         return added;
@@ -704,6 +798,19 @@ export function openBoard(
     forAll = false,
   ): Promise<EditResult> {
     check("editTasks");
+    const left = leftBy(base, changes);
+    if (left.length) throw new UnfinishedParts(left);
+    const was = state.tasks.find(({ id }) => id === base.id) ?? base;
+    if (changes.parent !== was.parent) checkParent(was, changes.parent);
+    const result = await saveChanges(base, changes, forAll);
+    if (result.status === "saved") await followUp(was, result.task);
+    return result;
+  }
+  async function saveChanges(
+    base: Task,
+    changes: Partial<TaskFields>,
+    forAll = false,
+  ): Promise<EditResult> {
     const { id } = base;
     const was = state.tasks.find((task) => task.id === id) ?? base;
     const { lane } = changes;
@@ -732,6 +839,49 @@ export function openBoard(
         await addNext(result.task).catch(() => {});
       return result;
     });
+  }
+
+  async function step(was: Task, changes: Partial<TaskFields>): Promise<Step> {
+    const result = await saveChanges(was, changes);
+    if (result.status === "clash")
+      throw new Error(`Someone else just changed #${was.number}. Try again.`);
+    return { was, now: result.task };
+  }
+  /** Finishes `task` with `changes` after its unfinished subtasks, each as it
+   * was answered. Nobody is told that they are complete: it's over by then.
+   * Gives every change, for `takeBack`. */
+  async function finishWith(
+    task: Task,
+    changes: Partial<TaskFields>,
+    answers: ReadonlyMap<string, Answer>,
+  ): Promise<readonly Step[]> {
+    check("editTasks");
+    const lane = (type: LaneType) =>
+      state.lanes.lanes.find((one) => one.type === type)?.id;
+    const steps: Step[] = [];
+    for (const part of leftBy(task, changes)) {
+      const answer = answers.get(part.id);
+      if (!answer) throw new UnfinishedParts([part]);
+      const ends = lane(answer === "cancel" ? "canceled" : "done");
+      steps.push(
+        await step(
+          part,
+          answer === "keep" || !ends ? { parent: undefined } : { lane: ends },
+        ),
+      );
+    }
+    // One can have been added meanwhile.
+    const more = leftBy(task, changes);
+    if (more.length) throw new UnfinishedParts(more);
+    return [...steps, await step(task, changes)];
+  }
+  /** Undoes those changes, the last one first. */
+  async function takeBack(steps: readonly Step[]): Promise<void> {
+    check("editTasks");
+    for (const { now, was } of steps.toReversed()) {
+      const { archived, lane, order, parent, waiting } = was;
+      await step(now, { archived, lane, order, parent, waiting });
+    }
   }
 
   /** What the save that starts a repeating task promises to come after it. */
@@ -850,9 +1000,10 @@ export function openBoard(
     const revisions = await readRevisions(id);
     const last = revisions.findLast((event) => !isDeletion(event));
     if (!last) throw new Error("This task can no longer be restored.");
-    await change(id, (head) =>
+    const event = await change(id, (head) =>
       head && isDeletion(head) ? restoration(head, last) : undefined,
     );
+    await followUp(undefined, event && taskOf(event));
   }
 
   /** Whether a message is in the channel, and not deleted. */
@@ -1012,11 +1163,15 @@ export function openBoard(
     can,
     addTask,
     editTask,
+    leftBy,
+    finishWith,
+    takeBack,
     deleteTask: async (id: string) => {
       check("deleteTasks");
       const was = state.tasks.find((task) => task.id === id);
       await remove(id);
       changed(was, undefined);
+      await followUp(was, undefined);
     },
     deletedTasks,
     restoreTask,

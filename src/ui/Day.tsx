@@ -12,6 +12,7 @@ import { AddLine } from "./AddLine.tsx";
 import {
   ChannelPill,
   Holders,
+  holdersOf,
   RED,
   Ring,
   TitleLine,
@@ -23,9 +24,22 @@ import {
 import { KindTile } from "./icons.tsx";
 
 export function Day() {
-  const { agenda, person, today } = useHomePage();
+  const { agenda, person, today, viewer } = useHomePage();
+  const groups = GROUPS.filter(
+    (name) => name !== "backlog" && agenda[name].length,
+  );
+  /** As many faces as the column of those who have them needs room for. */
+  const faces = Math.max(
+    0,
+    ...groups.flatMap((name) =>
+      agenda[name].map((one) => holdersOf(one, viewer).length),
+    ),
+  );
   return (
-    <div className="cht-day">
+    <div
+      className="cht-day"
+      style={{ "--faces": faces } as React.CSSProperties}
+    >
       <header>
         <span aria-hidden="true">{Number(today.slice(8))}</span>
         <div>
@@ -39,23 +53,21 @@ export function Day() {
         <h3>New</h3>
         <AddLine />
       </section>
-      {GROUPS.filter((name) => name !== "backlog" && agenda[name].length).map(
-        (name) => (
-          <section className="cht-hgroup" key={name}>
-            <h3 data-tone={RED.has(name) ? "red" : name}>{GROUP_NAME[name]}</h3>
-            <div>
-              {agenda[name].map((one) => (
-                <Row key={one.task.id} one={one} />
-              ))}
-            </div>
-          </section>
-        ),
-      )}
+      {groups.map((name) => (
+        <section className="cht-hgroup" key={name}>
+          <h3 data-tone={RED.has(name) ? "red" : name}>{GROUP_NAME[name]}</h3>
+          <div>
+            {agenda[name].map((one) => (
+              <Row key={one.task.id} one={one} withFaces={faces > 0} />
+            ))}
+          </div>
+        </section>
+      ))}
     </div>
   );
 }
 
-function Row({ one }: { one: HomeTask }) {
+function Row({ one, withFaces }: { one: HomeTask; withFaces: boolean }) {
   const wait = useWait(one);
   return (
     <div
@@ -73,8 +85,12 @@ function Row({ one }: { one: HomeTask }) {
           </small>
         ) : null}
       </span>
-      <Holders one={one} />
       <When one={one} />
+      {withFaces ? (
+        <span className="cht-hwho">
+          <Holders one={one} />
+        </span>
+      ) : null}
       <ChannelPill id={one.channel} />
     </div>
   );

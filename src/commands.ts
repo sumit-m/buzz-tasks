@@ -1,7 +1,7 @@
 /** What an agent can do with a channel's tasks: words in, words out. Nothing
  * here knows what runs the agent or connects it to the relay. */
 import type { Blocks } from "./blocks.ts";
-import type { Board } from "./board.ts";
+import type { Board, Reopened } from "./board.ts";
 import {
   chatOf,
   concerned,
@@ -9,6 +9,7 @@ import {
   startConcerns,
   tellAssigned,
   tellBlocks,
+  tellComplete,
   tellStart,
   tellWaiting,
 } from "./chat.ts";
@@ -23,7 +24,7 @@ import {
   withFile,
 } from "./files.ts";
 import { type Filters, matches, NO_FILTERS } from "./filters.ts";
-import { blockedBy, freedText, linkTo, taskIn } from "./links.ts";
+import { blockedBy, completeText, freedText, linkTo, taskIn } from "./links.ts";
 import { DUES } from "./overview.ts";
 import {
   addressOf,
@@ -55,6 +56,12 @@ import {
   withoutTimer,
 } from "./start.ts";
 import {
+  type Complete,
+  familiesOf,
+  openParts,
+  progressOf,
+} from "./subtasks.ts";
+import {
   KINDS,
   NEW_TASK,
   PRIORITIES,
@@ -84,6 +91,9 @@ export type Desk = Readonly<{
   added: readonly Task[];
   /** What this call has held up or freed that nobody was told of yet. */
   blocks: Blocks[];
+  /** Tasks whose last subtask it ended, and those it put back in progress. */
+  complete: Complete[];
+  reopened: readonly Reopened[];
 }>;
 export type Args = Readonly<Record<string, unknown>>;
 type Command = (desk: Desk, args: Args) => Promise<string>;
@@ -96,6 +106,7 @@ export const EMPTIED = {
   labels: { labels: [] },
   module: { module: undefined },
   assigned_to: { assignees: [] },
+  subtask_of: { parent: undefined },
   done_when: { doneWhen: "" },
   // Either ends it.
   waiting_reason: { waiting: undefined },
@@ -455,6 +466,7 @@ async function fieldsIn(
   );
   if (links?.some(({ task }) => task === was.id))
     throw new Error("A task can't wait for itself.");
+  const parent = text(args, "subtask_of");
   const refs = texts(args, "links")?.map((address): Ref => {
     const ref = refOf(address);
     if (!ref) throw new Error(`"${address}" isn't a web address.`);
@@ -484,6 +496,7 @@ async function fieldsIn(
       ).id,
     }),
     ...(assigned && { assignees: await membersNamed(desk, assigned) }),
+    ...(parent && { parent: taskNamed(desk, parent).id }),
     ...(doneWhen && { doneWhen }),
     ...(waiting && { waiting }),
     ...(links && {
@@ -538,6 +551,9 @@ function lineOf(
 ): string {
   const { lanes, tasks } = board.snapshot();
   const lane = laneFor(lanes, task);
+  const families = familiesOf(tasks);
+  const parent = families.parentOf(task.id);
+  const { all, done } = progressOf(families.partsOf(task.id), lanes);
   const about = [
     task.kind === "task" ? "" : task.kind,
     task.priority === "none" ? "" : task.priority,
@@ -547,6 +563,8 @@ function lineOf(
     task.repeat && isUnstarted(task, lanes)
       ? `repeats ${inEnglish(task.repeat)}`
       : "",
+    parent ? `subtask of #${parent.number}` : "",
+    all ? `${done} of ${all} subtasks finished` : "",
     blockedTasks(tasks, lanes).has(task.id) ? "blocked" : "",
     task.waiting ? (person ? waitsFor(task.waiting, person) : "waiting") : "",
     task.archived ? "archived" : "",
@@ -655,6 +673,9 @@ export const show: Command = async (desk, args) => {
     desk,
     await desk.names([
       ...task.assignees,
+      ...familiesOf(tasks)
+        .partsOf(task.id)
+        .flatMap(({ assignees }) => assignees),
       task.createdBy,
       ...(waiting ? [waiting.by, waiting.person ?? ""] : []).filter(Boolean),
     ]),
@@ -664,6 +685,9 @@ export const show: Command = async (desk, args) => {
     all: readonly Readonly<{ id: string; name: string }>[],
   ) => all.find((one) => one.id === id)?.name;
   const relations = relationsOf(task, tasks);
+  const families = familiesOf(tasks);
+  const parent = families.parentOf(task.id);
+  const parts = families.partsOf(task.id);
   const next = tasks.find(({ previous }) => previous === task.id);
   const blockers =
     task.assignees.includes(viewer) && isUnstarted(task, lanes)
@@ -671,6 +695,14 @@ export const show: Command = async (desk, args) => {
       : [];
   const lines: [string, string | number | false | undefined][] = [
     ["Assigned to", task.assignees.map(person).join(", ") || "nobody"],
+    ["Subtask of", parent && lineOf(desk, parent)],
+    [
+      "Subtasks",
+      parts.length &&
+        ["", ...parts.map((part) => `- ${lineOf(desk, part, person)}`)].join(
+          "\n",
+        ),
+    ],
     [
       "Waiting for",
       waiting &&
@@ -754,13 +786,21 @@ function likeness(a: string, b: string): number {
   const shared = [...mine].filter((word) => theirs.has(word)).length;
   return shared / (mine.size + theirs.size - shared || 1);
 }
-function refuseTwin(desk: Desk, title: string, confirmed: boolean) {
+function refuseTwin(
+  desk: Desk,
+  { parent, title }: Pick<TaskFields, "parent" | "title">,
+  confirmed: boolean,
+) {
   const { lanes, tasks } = desk.board.snapshot();
+  // A task and its subtasks have much of their titles in common.
+  const isFamily = (task: Task) =>
+    !!parent && (task.id === parent || task.parent === parent);
   const [twin] = tasks
     .filter((task) => !task.archived && isUnfinished(laneFor(lanes, task)))
     .map((task) => ({ task, like: likeness(task.title, title) }))
+    .filter(({ like, task }) => like >= (isFamily(task) ? SAME : ALIKE))
     .sort((a, b) => b.like - a.like);
-  if (!twin || twin.like < ALIKE) return;
+  if (!twin) return;
   const line = lineOf(desk, twin.task);
   if (twin.like >= SAME)
     throw new Error(
@@ -871,6 +911,90 @@ async function tellFreed(desk: Desk): Promise<string[]> {
   return lines;
 }
 
+/** Tells whoever has a task that this call ended its last subtask, the agent
+ * itself here, and which finished ones went on again. */
+async function tellParents(desk: Desk): Promise<string[]> {
+  const { board, channel, complete, post, reopened, viewer } = desk;
+  const { lanes, roster, solo } = board.snapshot();
+  const lines = reopened.map(
+    ({ parent: { now } }) =>
+      `Task #${now.number} was finished. It moved back to ${laneFor(lanes, now).name}, as it has an unfinished subtask again.`,
+  );
+  for (const one of complete.splice(0)) {
+    const { assignees, number } = one.task;
+    if (assignees.includes(viewer)) lines.push(completeText(one));
+    try {
+      const told = await tellComplete(
+        board,
+        channel,
+        one,
+        viewer,
+        async (pubkeys) => {
+          const names = await desk.names(pubkeys);
+          return pubkeys.map((pubkey) => ({
+            pubkey,
+            handle: names.get(pubkey) ?? pubkey.slice(0, 8),
+            agent: roster.get(pubkey) === "bot",
+          }));
+        },
+        post,
+      );
+      if (told.length)
+        lines.push(
+          `Told ${told.map(({ handle }) => handle).join(", ")} in ${solo ? "this chat" : `the chat of #${number}`} that all its subtasks are complete.`,
+        );
+    } catch {
+      lines.push(`Saved, but unable to send the message about #${number}.`);
+    }
+  }
+  return lines;
+}
+
+const lanesOfParts = ({ board }: Desk, parts: readonly Task[]) => {
+  const { lanes } = board.snapshot();
+  const names = parts.map(
+    (part) => `#${part.number} (${laneFor(lanes, part).name})`,
+  );
+  const last = names.pop();
+  return names.length ? `${names.join(", ")} and ${last}` : `${last}`;
+};
+/** Why a task can't be finished, and what to do about it. */
+function unfinishedText(desk: Desk, { number }: Task, parts: readonly Task[]) {
+  const it = `Task #${number}`;
+  const named = lanesOfParts(desk, parts);
+  return parts.length > 1
+    ? `${it} can't be finished yet: subtasks ${named} aren't finished. Wait for them, or finish one yourself if you've checked that its work is done. If a subtask is no longer needed, cancel it. If it's still needed, but not for ${it}, remove it from ${it} and it becomes a separate task.`
+    : `${it} can't be finished yet: subtask ${named} isn't finished. Wait for it, or finish it yourself if you've checked that its work is done. If it's no longer needed, cancel it. If it's still needed, but not for ${it}, remove it from ${it} and it becomes a separate task.`;
+}
+const openOf = ({ board }: Desk, { id }: Task) => {
+  const { lanes, tasks } = board.snapshot();
+  return openParts(id, familiesOf(tasks), lanes);
+};
+
+/** For whoever gave a subtask away: they needn't look whether it's done. */
+function aboutWaiting(desk: Desk, task: Task, before: TaskFields): string {
+  const { lanes, solo, tasks } = desk.board.snapshot();
+  const parent = familiesOf(tasks).parentOf(task.id);
+  const given =
+    task.parent !== before.parent ||
+    task.assignees.some((who) => !before.assignees.includes(who));
+  if (!parent?.assignees.includes(desk.viewer) || !given) return "";
+  if (!task.assignees.some((who) => who !== desk.viewer)) return "";
+  return isUnfinished(laneFor(lanes, task))
+    ? `You'll get a message in ${solo ? "this chat" : `Task #${parent.number}'s chat`} when all its subtasks are finished or canceled. Don't wait or check until then.`
+    : "";
+}
+/** For whoever cancels a task that is split. */
+function aboutLeft(desk: Desk, task: Task, before: Task): string {
+  const { lanes } = desk.board.snapshot();
+  const canceled = (one: Task) => laneFor(lanes, one).type === "canceled";
+  const parts = openOf(desk, task);
+  if (!canceled(task) || canceled(before) || !parts.length) return "";
+  return parts.length > 1
+    ? `Its subtasks ${lanesOfParts(desk, parts)} aren't finished. Cancel those that are no longer needed.`
+    : `Its subtask ${lanesOfParts(desk, parts)} isn't finished. Cancel it if it's no longer needed.`;
+}
+
 /** For whoever starts a task that others still block. */
 function aboutBlockers({ board }: Desk, task: Task, before: Task | undefined) {
   const { lanes, tasks } = board.snapshot();
@@ -941,7 +1065,12 @@ async function nextUp(
 export const add: Command = async (desk, args) => {
   allow(desk, "addTasks");
   const title = named(required(args, "title", "what has to be done."));
-  refuseTwin(desk, title, args.confirmed_different === true);
+  const main = text(args, "subtask_of");
+  refuseTwin(
+    desk,
+    { title, parent: main && taskNamed(desk, main).id },
+    args.confirmed_different === true,
+  );
   const fields = await fieldsIn(desk, args, NEW_TASK);
   const task = await desk.board.addTask({ ...fields, title });
   return [
@@ -951,7 +1080,9 @@ export const add: Command = async (desk, args) => {
     await tell(desk, args, task, NEW_TASK),
     aboutTimer(desk, args, task),
     aboutBlockers(desk, task, undefined),
+    aboutWaiting(desk, task, NEW_TASK),
     ...(await tellFreed(desk)),
+    ...(await tellParents(desk)),
     ...(await nextUp(desk, task)),
   ]
     .filter(Boolean)
@@ -961,6 +1092,7 @@ export const add: Command = async (desk, args) => {
 const FIELD: Partial<Record<keyof TaskFields, string>> = {
   kind: "type",
   doneWhen: "done when",
+  parent: "subtask of",
   start: "start date",
   waiting: "waiting for",
 };
@@ -1002,17 +1134,20 @@ async function save(
     ...seen,
     ...Object.fromEntries(fields.map((field) => [field, theirs[field]])),
   });
-  const { lanes, modules } = board.snapshot();
+  const { lanes, modules, tasks } = board.snapshot();
+  const parent = tasks.find(({ id }) => id === theirs.parent);
   const now = (field: keyof TaskFields) =>
     field === "lane"
       ? laneFor(lanes, theirs).name
-      : field === "module"
-        ? modules.find(({ id }) => id === theirs.module)?.name
-        : field === "waiting"
-          ? theirs.waiting?.reason
-          : field === "start"
-            ? theirs.start && momentOf(theirs.start)
-            : theirs[field];
+      : field === "parent"
+        ? parent && `#${parent.number}`
+        : field === "module"
+          ? modules.find(({ id }) => id === theirs.module)?.name
+          : field === "waiting"
+            ? theirs.waiting?.reason
+            : field === "start"
+              ? theirs.start && momentOf(theirs.start)
+              : theirs[field];
   throw new Error(
     [
       `Not saved: someone else changed #${theirs.number} since you read it. It now has:`,
@@ -1085,7 +1220,10 @@ export const edit: Command = async (desk, args) => {
     await tell(desk, args, task, before),
     aboutTimer(desk, args, task),
     aboutBlockers(desk, task, before),
+    aboutWaiting(desk, task, before),
+    aboutLeft(desk, task, before),
     ...(await tellFreed(desk)),
+    ...(await tellParents(desk)),
     ...(forAll && next
       ? await changeNext(desk, task, next, changes)
       : await nextUp(desk, task, before)),
@@ -1103,6 +1241,9 @@ export const finish: Command = async (desk, args) => {
   );
   const done = lanes.lanes.find(({ type }) => type === "done");
   const isDone = laneFor(lanes, before).type === "done";
+  const parts = openOf(desk, before);
+  if (!isDone && parts.length)
+    throw new Error(unfinishedText(desk, before, parts));
   const { task } = await save(desk, before, async ({ files }) => ({
     evidence,
     ...(!isDone && done && { lane: done.id }),
@@ -1116,6 +1257,7 @@ export const finish: Command = async (desk, args) => {
       ? `Still unticked in the task's checklist: ${listed(open.map((item) => item.text))}`
       : "",
     ...(await tellFreed(desk)),
+    ...(await tellParents(desk)),
     ...(await nextUp(desk, task, before)),
   ]
     .filter(Boolean)
@@ -1127,5 +1269,9 @@ export const remove: Command = async (desk, args) => {
   const task = taskGiven(desk, args);
   await desk.board.deleteTask(task.id);
   const deleted = `Deleted ${lineOf(desk, task)}`;
-  return [deleted, ...(await tellFreed(desk))].join("\n");
+  return [
+    deleted,
+    ...(await tellFreed(desk)),
+    ...(await tellParents(desk)),
+  ].join("\n");
 };

@@ -1,6 +1,7 @@
 /** One task: its fields, notes and history. */
 import * as React from "react";
 import {
+  type Item,
   itemsIn,
   onEnter,
   withNewItem,
@@ -18,9 +19,10 @@ import {
 import { type ReviewState, reviewIn } from "../reviews.ts";
 import { isUnfinished, laneFor } from "../settings.ts";
 import { type Deferred, isDeferred, seconds, startLine } from "../start.ts";
+import { progressOf } from "../subtasks.ts";
 import type { Task, TaskFields } from "../task.ts";
 import { Chat } from "./Chat.tsx";
-import { PeopleChoices } from "./choices.tsx";
+import { AssignChoices, PeopleChoices } from "./choices.tsx";
 import { FileDrop, Files } from "./Files.tsx";
 import { FieldRow, useValues } from "./fields.tsx";
 import { Icon, type IconName, KindMark, LaneMark } from "./icons.tsx";
@@ -38,7 +40,7 @@ import {
   usePage,
   usePeople,
 } from "./page.tsx";
-import { Face, Section, useWaitsForMe, Waits } from "./parts.tsx";
+import { Face, Faces, Section, useWaitsForMe, Waits } from "./parts.tsx";
 import { Menu, useCloseMenu } from "./popover.tsx";
 import { RepeatLines, useRepeat } from "./repeats.tsx";
 import { useReviews } from "./reviews.ts";
@@ -240,10 +242,11 @@ function isOn(
 /** As the app shows a message, which draws a checklist's boxes switched off:
  * for those who may edit, a press on one ticks its item. */
 function ShownNotes({ task }: { task: Task }) {
-  const { conversation, session } = usePage();
+  const { board, conversation, families, session } = usePage();
   const { Markdown } = conversation.ui;
   const { tick } = useChanges();
   const may = useMayEdit(task);
+  const maySplit = may && board.can("addTasks") && !families.parentOf(task.id);
   const { notes } = task;
   const items = React.useMemo(() => itemsIn(notes), [notes]);
   const shown = React.useRef<HTMLDivElement>(null);
@@ -278,7 +281,93 @@ function ShownNotes({ task }: { task: Task }) {
       ref={shown}
     >
       <Markdown content={notes} scale="message" session={session} />
+      {maySplit ? (
+        <SplitButtons items={items} notes={shown} task={task} />
+      ) : null}
     </div>
+  );
+}
+
+/** A button beside each unticked item, drawn over the app's own list, that
+ * makes the item a subtask. */
+function SplitButtons({
+  items,
+  notes,
+  task,
+}: {
+  items: readonly Item[];
+  notes: React.RefObject<HTMLDivElement | null>;
+  task: Task;
+}) {
+  const { split } = useChanges();
+  const [places, setPlaces] = React.useState<readonly number[]>([]);
+  const [over, setOver] = React.useState<number>();
+  const [busy, setBusy] = React.useState(false);
+  // Not in a layout effect: what is around it has no element by then.
+  React.useEffect(() => {
+    const element = notes.current;
+    if (!element) return;
+    const boxes = () => [...element.querySelectorAll("input[type=checkbox]")];
+    const measure = () => {
+      const { top } = element.getBoundingClientRect();
+      const found = boxes().map((box) => {
+        const { height, top: its } = box.getBoundingClientRect();
+        return Math.round(its + height / 2 - top);
+      });
+      setPlaces((old) => (String(old) === String(found) ? old : found));
+    };
+    // By height alone: the button itself isn't in the item's row. An item
+    // within another comes after it.
+    const point = ({ clientY }: PointerEvent) =>
+      setOver(
+        boxes()
+          .map((box) => (box.closest("li") ?? box).getBoundingClientRect())
+          .findLastIndex(
+            ({ bottom, top }) => clientY >= top && clientY <= bottom,
+          ),
+      );
+    const leave = () => setOver(undefined);
+    measure();
+    const resized = new ResizeObserver(measure);
+    resized.observe(element);
+    const drawn = new MutationObserver(measure);
+    drawn.observe(element, { childList: true, subtree: true });
+    element.addEventListener("pointermove", point);
+    element.addEventListener("pointerleave", leave);
+    return () => {
+      resized.disconnect();
+      drawn.disconnect();
+      element.removeEventListener("pointermove", point);
+      element.removeEventListener("pointerleave", leave);
+    };
+  }, [notes]);
+  // Only when it's sure which item each is.
+  if (places.length !== items.length) return null;
+  return items.map((item, at) =>
+    item.done ? null : (
+      <span
+        className="cht-split"
+        data-over={over === at || undefined}
+        key={item.at}
+        style={{ top: places[at] }}
+      >
+        <Hint text="Turn into a subtask">
+          <button
+            aria-label={`Turn into a subtask: ${item.text}`}
+            className="cht-small-tool"
+            disabled={busy}
+            onClick={(event) => {
+              event.stopPropagation();
+              setBusy(true);
+              void split(task, item).then(() => setBusy(false));
+            }}
+            type="button"
+          >
+            <Icon name="stack" size={14} />
+          </button>
+        </Hint>
+      </span>
+    ),
   );
 }
 
@@ -593,6 +682,143 @@ function WaitingField({ onEdit, task }: { onEdit(): void; task: Task }) {
           </Hint>
         ) : null}
       </span>
+    </div>
+  );
+}
+
+/** What the task is split into. A subtask isn't split again. */
+function Subtasks({
+  adding,
+  onAdding,
+  task,
+}: {
+  adding: boolean;
+  onAdding(on: boolean): void;
+  task: Task;
+}) {
+  const { board, families, openTask, state, ui } = usePage();
+  const { addPart, edit } = useChanges();
+  const may = useMayEdit(task);
+  const [title, setTitle] = React.useState("");
+  const field = React.useRef<HTMLFormElement>(null);
+  const mayAdd = may && board.can("addTasks");
+  React.useEffect(() => {
+    if (adding) field.current?.querySelector("input")?.focus();
+  }, [adding]);
+  const parts = families.partsOf(task.id).filter(({ archived }) => !archived);
+  if (families.parentOf(task.id) || (!parts.length && !mayAdd)) return null;
+  const { all, done } = progressOf(parts, state.lanes);
+  const add = async () => {
+    const wanted = title.trim();
+    if (!wanted) return;
+    setTitle("");
+    if (!(await addPart(task, { title: wanted })))
+      setTitle((typed) => typed || wanted);
+  };
+  return (
+    <Section
+      action={
+        mayAdd ? (
+          <button
+            aria-expanded={adding}
+            aria-label={adding ? "Cancel subtask" : "Add subtask"}
+            className="cht-small-tool"
+            onClick={() => onAdding(!adding)}
+            type="button"
+          >
+            <Icon name={adding ? "x" : "plus"} size={14} />
+          </button>
+        ) : null
+      }
+      about={all && !state.partial ? `${done} of ${all} done` : undefined}
+      name="Subtasks"
+    >
+      {parts.map((part) => (
+        <PartRow
+          key={part.id}
+          onOpen={() => openTask(part.id)}
+          onRemove={
+            may && !part.newer
+              ? () => void edit(part, { parent: undefined })
+              : undefined
+          }
+          part={part}
+        />
+      ))}
+      {mayAdd && adding ? (
+        <form
+          className="cht-add-subtask"
+          onKeyDown={onEscape(() => {
+            setTitle("");
+            onAdding(false);
+          })}
+          onSubmit={(event) => {
+            event.preventDefault();
+            void add();
+          }}
+          ref={field}
+        >
+          <ui.Input
+            aria-label="New subtask"
+            onValueChange={setTitle}
+            placeholder="Add subtask…"
+            value={title}
+          />
+        </form>
+      ) : null}
+    </Section>
+  );
+}
+
+function PartRow({
+  onOpen,
+  onRemove,
+  part,
+}: {
+  onOpen(): void;
+  onRemove: (() => void) | undefined;
+  part: Task;
+}) {
+  const { state } = usePage();
+  const lane = laneFor(state.lanes, part);
+  const people = part.assignees.length ? (
+    <Faces pubkeys={part.assignees} />
+  ) : null;
+  return (
+    <div className="cht-subtask" data-done={!isUnfinished(lane) || undefined}>
+      <Hint text={lane.name}>
+        <span className="cht-subtask-lane">
+          <LaneMark type={lane.type} />
+        </span>
+      </Hint>
+      <span className="cht-row-id">#{part.number}</span>
+      <button className="cht-link-task" onClick={onOpen} type="button">
+        {part.title}
+      </button>
+      {onRemove ? (
+        <>
+          <Menu
+            align="end"
+            className="cht-subtask-who"
+            label={`Assign #${part.number}`}
+            trigger={people ?? <Icon name="userPlus" size={12} />}
+          >
+            <AssignChoices task={part} />
+          </Menu>
+          <Hint text="Make it a separate task">
+            <button
+              aria-label={`Make #${part.number} a separate task`}
+              className="cht-small-tool"
+              onClick={onRemove}
+              type="button"
+            >
+              <Icon name="x" size={14} />
+            </button>
+          </Hint>
+        </>
+      ) : (
+        people
+      )}
     </div>
   );
 }
@@ -915,8 +1141,9 @@ function DetailsOf({
   showNumber = (number) => <span className="cht-id">{number}</span>,
   task,
 }: DetailsProps & Readonly<{ forAll: boolean; onForAll(on: boolean): void }>) {
-  const { session, state, ui } = usePage();
+  const { families, session, state, ui } = usePage();
   const { archive } = useChanges();
+  const isSplit = families.partsOf(task.id).length > 0;
   const creator = usePeople(session, task.createdBy ? [task.createdBy] : []);
   const may = useMayEdit(task);
   const uploads = useUploads(task);
@@ -987,6 +1214,11 @@ function DetailsOf({
             : lane.name}
         </span>
       </Field>
+      {isSplit ? null : (
+        <Field name="Subtask of" task={task}>
+          {valueFor("Subtask of", task)}
+        </Field>
+      )}
       {(["Assigned to", "Type", "Priority", "Labels"] as const).map((name) => (
         <Field key={name} name={name} task={task}>
           {valueFor(name, task)}
@@ -1019,6 +1251,11 @@ function DetailsOf({
             <WaitingField onEdit={() => onFill("waiting")} task={task} />
           ))
         : null}
+      <Subtasks
+        adding={filling === "subtask"}
+        onAdding={(on) => onFill(on ? "subtask" : undefined)}
+        task={task}
+      />
       <Links
         adding={filling === "link"}
         onAdding={(on) => onFill(on ? "link" : undefined)}

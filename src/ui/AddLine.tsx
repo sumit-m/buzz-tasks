@@ -52,7 +52,7 @@ export function ChannelMenu({
       label="Channel"
       trigger={
         <>
-          <ChannelName id={value} />
+          <ChannelName id={value} size={14} />
           <Icon name="caret" size={12} />
         </>
       }

@@ -60,11 +60,13 @@ export function Overview({
   onRename,
   onShow,
   renaming,
+  related,
   selected,
 }: {
   onRename(id: string | undefined): void;
   onShow: Show;
   renaming: string | undefined;
+  related: ReadonlySet<string>;
   selected: string | undefined;
 }) {
   const { state, today, viewer } = usePage();
@@ -82,6 +84,7 @@ export function Overview({
           key={task.id}
           onRename={onRename}
           renaming={task.id === renaming}
+          related={related.has(task.id)}
           selected={task.id === selected}
           task={task}
         />
@@ -137,6 +140,7 @@ export function Overview({
                   key={task.id}
                   onRename={onRename}
                   renaming={task.id === renaming}
+                  related={related.has(task.id)}
                   selected={task.id === selected}
                   task={task}
                   waiting
@@ -323,12 +327,14 @@ function Tile({
 function Row({
   onRename,
   renaming,
+  related,
   selected,
   task,
   waiting = false,
 }: {
   onRename(id: string | undefined): void;
   renaming: boolean;
+  related: boolean;
   selected: boolean;
   task: Task;
   /** Says what it waits for. */
@@ -342,6 +348,7 @@ function Row({
       // No renaming by a double press: the first moves what is below it.
       {...presses(() => openTask(selected ? undefined : task.id), undefined)}
       className="cht-task-row"
+      data-related={related || undefined}
       data-selected={selected || undefined}
       data-task={task.id}
       data-waiting={(waiting && waitsForMe(task)) || undefined}

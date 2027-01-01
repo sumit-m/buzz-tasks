@@ -96,6 +96,15 @@ const fields = {
   files,
 };
 
+/** For adding only: when to split a task, and how. */
+const SPLITTING = `The number of the main task this is a part of.
+
+Split a task when it's too big to do in one go and its parts can be finished separately: by different people or agents, at the same time, or because someone wants to follow each part on the board.
+
+Don't split small tasks, or steps you do yourself one after the other. Put those in a checklist in the notes.
+
+How to split: if you're in charge of the main task, assign it to yourself first, because its assignee gets a message when all subtasks are finished. Then add one subtask for each part. Whoever does it may not know the rest, so give it a clear title, what they need to know in the notes, and done_when. Assign it to whoever should do it. If a part needs the result of another, set blocked_by. Subtasks can't have subtasks.`;
+
 /** One thing agents can do, for any way they can be offered it. */
 export type Operation = Readonly<{
   name: string;
@@ -163,9 +172,10 @@ export const OPERATIONS: readonly Operation[] = [
   ),
   operation(
     "add",
-    "Add a task. If an open task looks the same, nothing is added and that task is named: tell the requester, and add yours only if they say it differs.",
+    "Add a task. If an open task looks the same, nothing is added and that task is named: tell the requester, and add yours only if they say it differs. To split a big task into subtasks, read what subtask_of says first.",
     {
       ...fields,
+      subtask_of: text(SPLITTING),
       confirmed_different: yes(
         "Only after the person who asked said it's not the same task.",
       ),
@@ -179,6 +189,9 @@ export const OPERATIONS: readonly Operation[] = [
     {
       task,
       ...fields,
+      subtask_of: text(
+        "Makes it a subtask of that task, by number. To make it a separate task again, clear this field.",
+      ),
       remove_files: texts("Names of files to remove from the task."),
       tick: texts(
         "Checklist items in the notes to tick, matched by their text.",

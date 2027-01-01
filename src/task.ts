@@ -73,6 +73,8 @@ export type TaskFields = Readonly<{
   labels: readonly string[];
   module: string | undefined;
   assignees: readonly string[];
+  /** The task it is a subtask of. */
+  parent: string | undefined;
   /** The task's conversation, a thread root in the channel. */
   thread: string | undefined;
   /** One line on what finished looks like. */
@@ -121,6 +123,7 @@ export const NEW_TASK: TaskFields = {
   labels: [],
   module: undefined,
   assignees: [],
+  parent: undefined,
   thread: undefined,
   doneWhen: "",
   evidence: "",
@@ -225,6 +228,7 @@ export function taskOf(event: RelayEvent): Task | undefined {
     assignees: people(content)
       .filter(isAssignee)
       .map(({ pubkey }) => pubkey),
+    parent: optional(content.parent),
     thread: optional(content.source),
     doneWhen: text(ours.doneWhen),
     evidence: text(ours.evidence),
@@ -319,6 +323,7 @@ export function taskSnapshot(
     version: TASK_VERSION,
     title,
     status: task.status,
+    parent: task.parent,
     source: task.thread,
     people: [
       ...others,

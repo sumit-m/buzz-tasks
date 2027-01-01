@@ -14,7 +14,7 @@ import {
   START_CLOCK,
   WEEKDAYS,
 } from "../dates.ts";
-import { toggled } from "../filters.ts";
+import { isFound, toggled } from "../filters.ts";
 import { DUES, type Due } from "../overview.ts";
 import {
   COLORS,
@@ -24,6 +24,7 @@ import {
   sameName,
 } from "../settings.ts";
 import { isDeferred, seconds } from "../start.ts";
+import { isOpen, notPartOf } from "../subtasks.ts";
 import {
   KINDS,
   type Kind,
@@ -240,6 +241,74 @@ export function AssignChoices({ task }: { task: Task }) {
 }
 export const quietLabel = ({ solo }: BoardState) =>
   `Assign without notifying in ${solo ? "chat" : "channel"}`;
+
+const PARENTS = 8;
+/** The unfinished tasks that `task`, or a new one, can be a subtask of. */
+export function ParentChoices({
+  onChange,
+  task,
+  value,
+}: Choice<string | undefined> & { task?: Task }) {
+  const { families, openTask, state } = usePage();
+  const [search, setSearch] = React.useState("");
+  const close = useCloseMenu();
+  const parent = state.tasks.find(({ id }) => id === value);
+  const found = state.tasks
+    .filter(
+      (other) =>
+        other.id !== value &&
+        isOpen(other, state.lanes) &&
+        !notPartOf(task, other, families) &&
+        isFound(other, search),
+    )
+    .slice(0, PARENTS);
+  const choose = (id: string | undefined) => {
+    onChange(id);
+    close();
+  };
+  return (
+    <>
+      <Search
+        onChange={setSearch}
+        onEnter={() => {
+          if (search.trim() && found[0]) choose(found[0].id);
+        }}
+        placeholder="Search tasks"
+        value={search}
+      />
+      {task && parent ? (
+        <MenuItem icon="task" onSelect={() => openTask(parent.id)}>
+          Open #{parent.number}
+        </MenuItem>
+      ) : null}
+      <MenuItem checked={!parent} onSelect={() => onChange(undefined)}>
+        None
+      </MenuItem>
+      <MenuLine />
+      {parent ? (
+        <MenuItem checked onSelect={() => {}}>
+          <KindMark kind={parent.kind} />
+          <span className="cht-cut">
+            #{parent.number} {parent.title}
+          </span>
+        </MenuItem>
+      ) : null}
+      {found.map((other) => (
+        <MenuItem
+          checked={false}
+          key={other.id}
+          onSelect={() => onChange(other.id)}
+        >
+          <KindMark kind={other.kind} />
+          <span className="cht-cut">
+            #{other.number} {other.title}
+          </span>
+        </MenuItem>
+      ))}
+      {found.length || parent ? null : <MenuTitle>No matching tasks</MenuTitle>}
+    </>
+  );
+}
 
 type Named = Label | Module;
 type NamedKind = "label" | "module";

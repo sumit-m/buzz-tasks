@@ -7,7 +7,11 @@ import { createBoards } from "./boards.ts";
 import { channelOfTab, PAGE, type Place, placeOf, tabOf } from "./links.ts";
 import { PLUGIN_ID } from "./task.ts";
 import { type Agents, addTools } from "./tools.ts";
-import { announceBlocks, announceNext } from "./ui/announce.ts";
+import {
+  announceBlocks,
+  announceComplete,
+  announceNext,
+} from "./ui/announce.ts";
 import { type Services, useConnection } from "./ui/ChannelPage.tsx";
 import { chatParts } from "./ui/cards.tsx";
 import { MyTasks, Pressing, Preview } from "./ui/Home.tsx";
@@ -15,6 +19,7 @@ import { createHomes } from "./ui/homes.ts";
 import type { Conversation, HostUi, Relay, UseSplit } from "./ui/host.ts";
 import { Icon, iconAddress } from "./ui/icons.tsx";
 import { useKeptPane } from "./ui/pane.ts";
+import { announceReopened } from "./ui/reopened.ts";
 import { Tasks } from "./ui/Tasks.tsx";
 
 type Launcher = Readonly<{
@@ -70,15 +75,16 @@ export function apply(ctx: Context) {
   const { conversation, navigation, pages, panels, relay } = ctx;
   const ui = ctx.reflect.get("ui");
   if (!ui) throw new Error("Update Buzz to use Channel Tasks.");
+  const unsent = () =>
+    ui.toast({
+      message: "Saved, but unable to send the message.",
+      tone: "error",
+    });
   const boards = createBoards({
     next: announceNext,
-    blocks: (...change) =>
-      void announceBlocks(...change).catch(() =>
-        ui.toast({
-          message: "Saved, but unable to send the message.",
-          tone: "error",
-        }),
-      ),
+    blocks: (...change) => void announceBlocks(...change).catch(unsent),
+    complete: (...change) => void announceComplete(...change).catch(unsent),
+    reopened: (...change) => announceReopened(ui, ...change),
   });
   const homes = createHomes(boards);
   ctx.effect(() => () => {

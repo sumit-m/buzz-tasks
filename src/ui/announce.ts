@@ -2,7 +2,8 @@
  * does by itself. */
 import type { Blocks } from "../blocks.ts";
 import type { Board } from "../board.ts";
-import { type Post, tellAssigned, tellBlocks } from "../chat.ts";
+import { type Post, tellAssigned, tellBlocks, tellComplete } from "../chat.ts";
+import type { Complete } from "../subtasks.ts";
 import type { Task } from "../task.ts";
 import type { PageSession } from "./host.ts";
 
@@ -44,6 +45,21 @@ export const announceBlocks = (
     board,
     channel,
     blocks,
+    session.viewer ?? "",
+    (pubkeys) => toldIn(session, board, pubkeys),
+    postIn(session, channel),
+  );
+
+export const announceComplete = (
+  session: PageSession,
+  board: Board,
+  channel: string,
+  complete: Complete,
+) =>
+  tellComplete(
+    board,
+    channel,
+    complete,
     session.viewer ?? "",
     (pubkeys) => toldIn(session, board, pubkeys),
     postIn(session, channel),

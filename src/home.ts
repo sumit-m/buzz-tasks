@@ -23,6 +23,7 @@ import {
   lanesOf,
   permissionsOf,
 } from "./settings.ts";
+import { familiesOf, type Progress, progressOf } from "./subtasks.ts";
 import { type Task, type TaskFields, taskOf } from "./task.ts";
 
 export type HomeTask = Readonly<{
@@ -47,6 +48,10 @@ export type HomeState = Readonly<{
   partial: boolean;
   tasks: readonly HomeTask[];
   channels: ReadonlyMap<string, HomeChannel>;
+  /** What each subtask is a part of, and how many subtasks of a task are
+   * done, as far as the viewer's channels show. */
+  parents: ReadonlyMap<string, Task>;
+  progress: ReadonlyMap<string, Progress>;
 }>;
 
 export type HomePort = Readonly<{
@@ -100,6 +105,8 @@ export function openHome(port: HomePort, startOfDay = midnight) {
     partial: false,
     tasks: [],
     channels: new Map(),
+    parents: new Map(),
+    progress: new Map(),
   };
   const set = (change: Partial<HomeState>) => {
     if (closed.signal.aborted) return;
@@ -125,6 +132,8 @@ export function openHome(port: HomePort, startOfDay = midnight) {
   /** One of them ended, and won't go on by itself. */
   let broken = false;
   let finished: readonly RelayEvent[] = [];
+  /** The finished subtasks of unfinished tasks, for how many are done. */
+  let finishedParts: readonly RelayEvent[] = [];
   let elsewhere: readonly RelayEvent[] = [];
   let abouts: ReadonlyMap<string, { name: string; archived: boolean }> =
     new Map();
@@ -200,7 +209,12 @@ export function openHome(port: HomePort, startOfDay = midnight) {
     const events = sets.flatMap(({ events }) => events);
     const channels = channelsNow(events);
     const found = new Map<string, { task: Task; channel: string }>();
-    for (const event of [...elsewhere, ...finished, ...events]) {
+    for (const event of [
+      ...elsewhere,
+      ...finished,
+      ...finishedParts,
+      ...events,
+    ]) {
       if (tag(event, "type") !== TYPE.task) continue;
       const channel = channelOf(event);
       const task = channels.has(channel) ? taskOf(event) : undefined;
@@ -228,7 +242,28 @@ export function openHome(port: HomePort, startOfDay = midnight) {
           : [];
       },
     );
-    set({ status: "ready", error: undefined, tasks, channels });
+    const all = [...found.values()].map(({ channel, task }) => ({
+      channel,
+      task: { ...task, ...pending.get(task.id) },
+    }));
+    const { parentOf, partsOf } = familiesOf(all.map(({ task }) => task));
+    const parents = new Map<string, Task>();
+    const progress = new Map<string, Progress>();
+    for (const { channel, task } of all) {
+      const parent = parentOf(task.id);
+      if (parent) parents.set(task.id, parent);
+      const parts = partsOf(task.id);
+      const lanes = channels.get(channel)?.lanes ?? DEFAULT_LANES;
+      if (parts.length) progress.set(task.id, progressOf(parts, lanes));
+    }
+    set({
+      status: "ready",
+      error: undefined,
+      tasks,
+      channels,
+      parents,
+      progress,
+    });
   }
 
   let stopViews = () => {};
@@ -259,6 +294,8 @@ export function openHome(port: HomePort, startOfDay = midnight) {
         );
         // One that is gone may be finished.
         if ([...before].some((id) => !ids.has(id))) finishedSoon();
+        if (ids.size !== before.size || [...ids].some((id) => !before.has(id)))
+          partsSoon();
         before = ids;
         show();
       }),
@@ -299,6 +336,36 @@ export function openHome(port: HomePort, startOfDay = midnight) {
       show();
     } catch {
       // The unfinished ones are what counts; the next change asks again.
+    }
+  });
+
+  const partsSoon = soon(async () => {
+    const isMine = (event: RelayEvent) =>
+      event.tags.some(([name, value]) => name === "p" && value === viewer);
+    const open = taskViews.flatMap((view) => view.snapshot().events);
+    const ids = [...open.filter(isMine), ...open]
+      .map(recordOf)
+      .filter((id, at, all) => all.indexOf(id) === at)
+      .slice(0, CHANNELS_AT_ONCE);
+    if (!ids.length) return;
+    try {
+      finishedParts = (
+        await Promise.all(
+          chunks(joined).map((channels) =>
+            read(
+              current([TYPE.task], {
+                "#h": channels,
+                "#parent": ids,
+                "#status": ["done"],
+                limit: FINISHED,
+              }),
+            ),
+          ),
+        )
+      ).flat();
+      show();
+    } catch {
+      // Only the counts are behind; the next change asks again.
     }
   });
 

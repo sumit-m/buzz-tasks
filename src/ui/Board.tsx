@@ -16,9 +16,7 @@ import {
   startsUnder,
   toggled,
 } from "../filters.ts";
-import { comesAgain } from "../repeat.ts";
 import { isUnfinished, type Lane, laneFor } from "../settings.ts";
-import { isUnstarted } from "../start.ts";
 import { type Swimlane, type Swimlanes, swimlanesOf } from "../swimlanes.ts";
 import type { Priority, Task, TaskFields } from "../task.ts";
 import { type Point, useUnderPointer } from "./drag.ts";
@@ -42,8 +40,11 @@ import {
   Chips,
   Faces,
   LabelDot,
+  ParentName,
   RepeatMark,
   StartClock,
+  SubtaskSign,
+  useProgress,
   useWaitsForMe,
   Waits,
   WaitsLine,
@@ -69,6 +70,8 @@ type Props = Readonly<{
   /** Some tasks may be left out by a filter or a search. */
   narrowed: boolean;
   selected: string | undefined;
+  /** The parent or subtasks of that one. */
+  related: ReadonlySet<string>;
   renaming: string | undefined;
   onDialog(dialog: LaneDialog): void;
   onRename(id: string | undefined): void;
@@ -92,9 +95,12 @@ export const presses = (
 });
 
 export function Title({
+  children,
   onRenamed,
   task,
 }: {
+  /** What comes after it. */
+  children?: React.ReactNode;
   onRenamed?: () => void;
   task: Task;
 }) {
@@ -108,6 +114,7 @@ export function Title({
         data-done={type === "done" || type === "canceled" || undefined}
       >
         {task.title}
+        {children}
       </span>
     );
   const save = (text: string) => {
@@ -168,6 +175,7 @@ function CardBody({ onRenamed, task }: { onRenamed?: () => void; task: Task }) {
         <span className="cht-corner">
           {shows("assignees") ? <Faces pubkeys={task.assignees} /> : null}
           {shows("start") ? <StartClock task={task} /> : null}
+          <SubtaskSign task={task} />
         </span>
       </span>
       <Title {...(onRenamed ? { onRenamed } : {})} task={task} />
@@ -199,6 +207,7 @@ function Card({
   hidden,
   movable,
   onRename,
+  related,
   renaming,
   selected,
   task,
@@ -208,12 +217,14 @@ function Card({
   hidden: boolean;
   movable: boolean;
   onRename(id: string | undefined): void;
+  related: boolean;
   renaming: boolean;
   selected: boolean;
   task: Task;
 }) {
-  const { openTask, state } = usePage();
+  const { openTask } = usePage();
   const waitsForMe = useWaitsForMe();
+  const { all: parts } = useProgress(task);
   // With swimlanes by label, a task has a card for each of its labels.
   const { isDragging, listeners, setNodeRef } = useDraggable({
     id: `${cell} ${task.id}`,
@@ -230,10 +241,9 @@ function Card({
       className="cht-card"
       data-dragged={isDragging || undefined}
       data-hidden={(isDragging && hidden) || undefined}
+      data-related={related || undefined}
       data-selected={selected || undefined}
-      data-stacked={
-        (isUnstarted(task, state.lanes) && comesAgain(task)) || undefined
-      }
+      data-stacked={parts > 0 || undefined}
       data-task={task.id}
       data-waiting={waitsForMe(task) || undefined}
       ref={setNodeRef}
@@ -427,6 +437,7 @@ export function Kanban({
   narrowed,
   onDialog,
   onRename,
+  related,
   renaming,
   selected,
 }: Props) {
@@ -533,6 +544,7 @@ export function Kanban({
               hidden={!!drop}
               movable={mayMove && !task.newer}
               onRename={onRename}
+              related={related.has(task.id)}
               renaming={task.id === renaming}
               selected={task.id === selected}
               task={task}
@@ -856,10 +868,11 @@ export function List({
   columns,
   onDialog,
   onRename,
+  related,
   renaming,
   selected,
 }: Props) {
-  const { board, openTask } = usePage();
+  const { board, families, openTask } = usePage();
   const [adding, setAdding] = React.useState<string>();
   const [{ density }] = useDisplay();
   const waitsForMe = useWaitsForMe();
@@ -883,6 +896,7 @@ export function List({
                   : undefined,
               )}
               className="cht-task-row"
+              data-related={related.has(task.id) || undefined}
               data-selected={task.id === selected || undefined}
               data-task={task.id}
               data-waiting={waitsForMe(task) || undefined}
@@ -894,7 +908,9 @@ export function List({
                   ? { onRenamed: () => onRename(undefined) }
                   : {})}
                 task={task}
-              />
+              >
+                <ParentName parent={families.parentOf(task.id)} />
+              </Title>
               <WaitsLine task={task} />
               <Chips task={task} />
               <Faces pubkeys={task.assignees} />

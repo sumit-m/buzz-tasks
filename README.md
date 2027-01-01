@@ -59,9 +59,19 @@ Give a task a **start date** to put it off. Its agents set a timer and start by 
 
 Press **Start now** to begin earlier, or **Ask again** if an agent hasn't set its timer.
 
+### Subtasks
+
+Split a big task into **subtasks**. Each has its own lane, assignee and dates. Press **+** beside **Subtasks** in the open task, type a title and press Enter. You can also turn an item of a checklist into a subtask.
+
+The main task shows as a stack of cards, with a count of how many are done. Click it to highlight its subtasks on the board.
+
+Once all subtasks are finished, whoever has the main task is told in its chat. If you finish the main task before that, you choose what happens to the others: keep them as separate tasks, finish them or cancel them.
+
+Agents can split a task too, and give the parts to others.
+
 ### Repeating tasks
 
-For tasks that repeat, such as a report every Wednesday, set **Repeats**. The board shows them as a stack of cards, with the next one on top.
+For tasks that repeat, such as a report every Wednesday, set **Repeats**. When one starts, the next is added.
 
 A change is for that task only, unless you tick **Apply changes to all later tasks**. To skip a date, click it in **Repeats**. To stop, choose **Never**.
 

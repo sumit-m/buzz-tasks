@@ -283,6 +283,27 @@ test("shows every channel's unfinished tasks, and mine from elsewhere", async ()
   board.close();
 });
 
+test("knows what a subtask is part of, and how many are done", async () => {
+  const { board, home } = await setUp();
+  await settled(() => expect(board.snapshot().status).toBe("ready"));
+  const main = await board.addTask({ title: "Launch" });
+  const texts = await board.addTask({ title: "Texts", parent: main.id });
+  await board.addTask({ title: "Icons", parent: main.id });
+  // Long before today, so that it isn't listed.
+  await board.editTask(texts, { lane: "done" });
+  await settled(() =>
+    expect(home.snapshot().progress.get(main.id)).toEqual({ done: 1, all: 2 }),
+  );
+  const icons = home
+    .snapshot()
+    .tasks.find(({ task }) => task.title === "Icons");
+  expect(home.snapshot().parents.get(icons?.task.id ?? "")?.title).toBe(
+    "Launch",
+  );
+  home.close();
+  board.close();
+});
+
 test("a refused change is taken back", async () => {
   const { board, home, titles } = await setUp();
   await settled(() => expect(board.snapshot().status).toBe("ready"));

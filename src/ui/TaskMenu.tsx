@@ -12,6 +12,7 @@ import {
   LabelChoices,
   LaneChoices,
   ModuleChoices,
+  ParentChoices,
   PriorityChoices,
   StartChoicesOf,
 } from "./choices.tsx";
@@ -67,6 +68,14 @@ export function FieldChoices({
           value={task.module ? [task.module] : []}
         />
       );
+    case "Subtask of":
+      return (
+        <ParentChoices
+          onChange={(parent) => void edit(task, { parent })}
+          task={task}
+          value={task.parent}
+        />
+      );
     case "Start date":
       return <StartChoicesOf task={task} />;
     case "Due date":
@@ -87,7 +96,7 @@ export function FieldChoices({
 }
 
 /** One of the panel's own, for what takes more than a choice. */
-export type Form = "link" | "waiting";
+export type Form = "link" | "subtask" | "waiting";
 /** Opens the dialog, or the field, for something to do with a task. */
 export type Ask = (what: "delete" | "rename" | Form, task: Task) => void;
 
@@ -141,7 +150,7 @@ export function TaskActions({ onAsk, task }: { onAsk: Ask; task: Task }) {
 
 /** A right click's: also what the panel would have, as it may be closed. */
 export function TaskMenu({ onAsk, task }: { onAsk: Ask; task: Task }) {
-  const { board, openTask, state } = usePage();
+  const { board, families, openTask, state } = usePage();
   const { startNow } = useChanges();
   const [field, setField] = React.useState<FieldName>();
   if (field)
@@ -155,6 +164,7 @@ export function TaskMenu({ onAsk, task }: { onAsk: Ask; task: Task }) {
       </>
     );
   const mayEdit = board.can("editTasks") && !task.newer;
+  const isSplit = families.partsOf(task.id).length > 0;
   return (
     <>
       <MenuItem icon="task" onSelect={() => openTask(task.id)}>
@@ -170,6 +180,11 @@ export function TaskMenu({ onAsk, task }: { onAsk: Ask; task: Task }) {
           <MenuItem icon="pencil" onSelect={() => onAsk("rename", task)}>
             Rename
           </MenuItem>
+          {board.can("addTasks") && !families.parentOf(task.id) ? (
+            <MenuItem icon="stack" onSelect={() => onAsk("subtask", task)}>
+              Add subtask
+            </MenuItem>
+          ) : null}
           <MenuItem icon="plus" onSelect={() => onAsk("link", task)}>
             Add link
           </MenuItem>
@@ -179,11 +194,13 @@ export function TaskMenu({ onAsk, task }: { onAsk: Ask; task: Task }) {
             </MenuItem>
           ) : null}
           <MenuLine />
-          {FIELDS.map((name) => (
-            <MenuItem key={name} more onSelect={() => setField(name)}>
-              {name}
-            </MenuItem>
-          ))}
+          {FIELDS.filter((name) => !isSplit || name !== "Subtask of").map(
+            (name) => (
+              <MenuItem key={name} more onSelect={() => setField(name)}>
+                {name}
+              </MenuItem>
+            ),
+          )}
         </>
       ) : null}
       <MenuLine />

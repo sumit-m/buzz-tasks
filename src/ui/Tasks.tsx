@@ -3,6 +3,7 @@ import * as React from "react";
 import type { Boards } from "../boards.ts";
 import { isFiltered, matches, NO_FILTERS, startsUnder } from "../filters.ts";
 import { isUnfinished, type LaneType, laneFor } from "../settings.ts";
+import { relatedTo } from "../subtasks.ts";
 import { PLUGIN_ID, type Task } from "../task.ts";
 import { type Column, Kanban, List } from "./Board.tsx";
 import {
@@ -65,8 +66,17 @@ type Dialog =
   | Readonly<{ kind: "delete"; task: Task }>;
 
 function Pages({ boards, useSplit }: { boards: Boards; useSplit: UseSplit }) {
-  const { board, channel, openTask, session, state, today, ui, viewer } =
-    usePage();
+  const {
+    board,
+    channel,
+    families,
+    openTask,
+    session,
+    state,
+    today,
+    ui,
+    viewer,
+  } = usePage();
   const [view, setView] = useView(channel);
   const [display, setDisplay] = useDisplay();
   const { overview } = display;
@@ -95,6 +105,7 @@ function Pages({ boards, useSplit }: { boards: Boards; useSplit: UseSplit }) {
     boards.openTask(channel),
   );
   const open = state.tasks.find(({ id }) => id === openId);
+  const related = relatedTo(open?.id, families);
   const pointed = menu && state.tasks.find(({ id }) => id === menu.id);
   const wide = width >= KANBAN_WIDTH;
   const beside = width >= BESIDE_WIDTH;
@@ -131,6 +142,7 @@ function Pages({ boards, useSplit }: { boards: Boards; useSplit: UseSplit }) {
     narrowed,
     onDialog: setLaneDialog,
     onRename: setRenaming,
+    related,
     renaming,
     selected: open?.id,
   };
@@ -255,6 +267,7 @@ function Pages({ boards, useSplit }: { boards: Boards; useSplit: UseSplit }) {
               <Overview
                 onRename={setRenaming}
                 onShow={show}
+                related={related}
                 renaming={renaming}
                 selected={open?.id}
               />

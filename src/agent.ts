@@ -1,13 +1,14 @@
 /** Connects an agent to a channel's board, as itself: it sees and may do what
  * its own role in the channel allows, never what its owner's does. */
 import type { Blocks } from "./blocks.ts";
-import { openBoard } from "./board.ts";
+import { openBoard, type Reopened } from "./board.ts";
 import type { Desk } from "./commands.ts";
 import { dayOf } from "./dates.ts";
 import { nameIn, typeOf } from "./files.ts";
 import { refusalOf } from "./host.ts";
 import type { LiveSet, Port, SaveOutcome } from "./port.ts";
 import { type EventTemplate, isObject, type RelayEvent } from "./record.ts";
+import type { Complete } from "./subtasks.ts";
 import type { Task } from "./task.ts";
 
 type Filter = Readonly<Record<string, unknown>>;
@@ -163,8 +164,12 @@ export async function atBoard<T>(
   signal.throwIfAborted();
   const added: Task[] = [];
   const blocks: Blocks[] = [];
+  const complete: Complete[] = [];
+  const reopened: Reopened[] = [];
   const board = openBoard(agentPort(client, relay, channel, signal), {
     onBlocks: (some) => blocks.push(some),
+    onComplete: (one) => complete.push(one),
+    onReopened: (one) => reopened.push(one),
     onNext: (task) => added.push(task),
   });
   // Also ends what the board waits for by itself.
@@ -194,6 +199,8 @@ export async function atBoard<T>(
       read,
       added,
       blocks,
+      complete,
+      reopened,
       async names(pubkeys) {
         const authors = [...new Set(pubkeys)];
         const names = new Map<string, string>();

@@ -8,6 +8,7 @@ import {
   assignedMessage,
   blockedBy,
   chatMessage,
+  completeMessage,
   freedMessage,
   heldMessage,
   startMessage,
@@ -17,6 +18,7 @@ import {
 } from "./links.ts";
 import { blockersOf } from "./relations.ts";
 import { isUnstarted, seconds, withoutTimer } from "./start.ts";
+import type { Complete } from "./subtasks.ts";
 import type { Task, Waiting } from "./task.ts";
 
 /** Posts in the channel, or in the thread below `root`, and gives the
@@ -189,6 +191,32 @@ export async function tellBlocks(
     await say(one.task, agents, heldMessage(handles(agents), one, channel));
   }
   return told;
+}
+
+/** Tells whoever has the task that its subtasks are over, but not `viewer`,
+ * who ended the last one. */
+export async function tellComplete(
+  board: Board,
+  channel: string,
+  complete: Complete,
+  viewer: string,
+  known: (pubkeys: readonly string[]) => Promise<readonly Told[]>,
+  post: Post,
+): Promise<readonly Told[]> {
+  const { roster } = board.snapshot();
+  const people = await known(
+    complete.task.assignees.filter((who) => who !== viewer && roster.has(who)),
+  );
+  if (people.length)
+    await tell(
+      board,
+      channel,
+      complete.task,
+      people,
+      completeMessage(handles(people), complete, channel),
+      post,
+    );
+  return people;
 }
 
 /** Asks those agents again that have no timer yet. */

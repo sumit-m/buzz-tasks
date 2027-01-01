@@ -14,6 +14,7 @@ import {
   startHint,
   startText,
 } from "../start.ts";
+import { type Progress, progressOf } from "../subtasks.ts";
 import type { Task } from "../task.ts";
 import { Icon, type IconName } from "./icons.tsx";
 import { Hint, type Person, useMembers, usePage } from "./page.tsx";
@@ -22,10 +23,13 @@ import type { CardField } from "./view.ts";
 
 /** A part of a task's panel, under its own heading. */
 export function Section({
+  about,
   action,
   children,
   name,
 }: {
+  /** A few words beside its name. */
+  about?: string | undefined;
   action?: React.ReactNode;
   children?: React.ReactNode;
   name: string;
@@ -33,7 +37,10 @@ export function Section({
   return (
     <section aria-label={name} className="cht-section">
       <header>
-        <h3>{name}</h3>
+        <h3>
+          {name}
+          {about ? <span className="cht-about">{about}</span> : null}
+        </h3>
         {action}
       </header>
       {children}
@@ -176,7 +183,60 @@ function StartDay({ task }: { task: Task }) {
   );
 }
 
-/** That it comes back, for where no stack shows it. */
+/** That `parent` is split, and this is a part of it: a card has no room for
+ * its name. */
+export function SubtaskSign({ task }: { task: Task }) {
+  const parent = usePage().families.parentOf(task.id);
+  if (!parent) return null;
+  const hint = subtaskOf(parent);
+  return (
+    <Hint text={hint}>
+      <span aria-label={hint} className="cht-start-clock" role="img">
+        <Icon name="stack" size={14} />
+      </span>
+    </Hint>
+  );
+}
+const subtaskOf = ({ number, title }: Task) => `Subtask of #${number} ${title}`;
+/** The same in a row, with its name beside the task's own. */
+export const ParentName = ({ parent }: { parent: Task | undefined }) =>
+  parent ? (
+    <Hint text={subtaskOf(parent)}>
+      <span className="cht-parent">
+        <Icon name="stack" size={15} />
+        <span>{parent.title}</span>
+      </span>
+    </Hint>
+  ) : null;
+
+/** How many subtasks are done; only those that aren't where `partial` leaves
+ * the others out. */
+export const ProgressChip = ({
+  partial = false,
+  progress: { all, done },
+}: {
+  partial?: boolean;
+  progress: Progress;
+}) => (
+  <Hint
+    text={
+      partial
+        ? `Subtasks: ${all} unfinished`
+        : `Subtasks: ${done} of ${all} done`
+    }
+  >
+    <span className="cht-chip">
+      <Icon name="stack" size={12} />
+      {partial ? all : `${done}/${all}`}
+    </span>
+  </Hint>
+);
+export function useProgress({ id }: Task): Progress {
+  const { families, state } = usePage();
+  return progressOf(families.partsOf(id), state.lanes);
+}
+
+/** That it comes back. */
 export const RepeatMark = ({ task: { repeat } }: { task: Task }) =>
   repeat ? (
     <Hint text={`Repeats ${ruleText(repeat)}`}>
@@ -290,13 +350,17 @@ export function Chips({
   const starts = shows("start") && isDeferred(task, state.lanes);
   const waits = blocked.has(task.id);
   const { all, done } = useChecklist(task);
-  const checklist = shows("checklist") && all > 0;
+  const progress = useProgress(task);
+  const parts = shows("checklist") && progress.all > 0;
+  // One count is enough, and the subtasks say more.
+  const checklist = shows("checklist") && all > 0 && !parts;
   const reviews = useMerged(task, shows("reviews"));
   const files = shows("files") ? task.files.length : 0;
   if (
     !due &&
     !starts &&
     !reviews &&
+    !parts &&
     !checklist &&
     !labels.length &&
     !module &&
@@ -325,6 +389,9 @@ export function Chips({
       ) : null}
       {reviews ? <MergedChip {...reviews} /> : null}
       {due ? <DueChip task={task} /> : null}
+      {parts ? (
+        <ProgressChip partial={state.partial} progress={progress} />
+      ) : null}
       {checklist ? (
         <Hint text={`Checklist: ${done} of ${all} done`}>
           <span className="cht-chip">

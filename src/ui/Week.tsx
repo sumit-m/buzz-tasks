@@ -17,6 +17,8 @@ import { isLate, monthName, sinceLabel, weekday, weekOf } from "../agenda.ts";
 import type { HomeTask } from "../home.ts";
 import {
   ChannelPill,
+  FamilyOf,
+  Holders,
   mayEdit,
   OpenTitle,
   Priority,
@@ -151,20 +153,9 @@ function useDragged(one: HomeTask) {
 }
 
 function Item({ one }: { one: HomeTask }) {
-  const { person, today, viewer } = useHomePage();
+  const { today } = useHomePage();
   const wait = useWait(one);
-  const { assignees, due = today } = one.task;
-  const agent = assignees.find(
-    (pubkey) => pubkey !== viewer && person(pubkey).agent,
-  );
-  const about = [
-    agent && one.lane === "doing" && !wait
-      ? `${person(agent).name} is on it`
-      : "",
-    due < today ? `late ${sinceLabel(due, today)}` : "",
-  ]
-    .filter(Boolean)
-    .join(", ");
+  const { due = today } = one.task;
   return (
     <div {...useDragged(one)} className="cht-hitem">
       <Ring one={one} />
@@ -172,11 +163,13 @@ function Item({ one }: { one: HomeTask }) {
         <OpenTitle one={one}>
           <Priority one={one} />
         </OpenTitle>
+        <FamilyOf one={one} />
         {wait ? <small>{wait.text}</small> : null}
-        {about ? (
-          <small>{about.charAt(0).toUpperCase() + about.slice(1)}</small>
-        ) : null}
-        <ChannelPill id={one.channel} />
+        {due < today ? <small>Late {sinceLabel(due, today)}</small> : null}
+        <span className="cht-hwhere">
+          <ChannelPill id={one.channel} />
+          <Holders one={one} />
+        </span>
       </div>
     </div>
   );

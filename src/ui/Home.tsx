@@ -14,6 +14,7 @@ import {
 } from "./ChannelPage.tsx";
 import { Day } from "./Day.tsx";
 import { DeleteTask, NewTask } from "./dialogs.tsx";
+import { FinishParts } from "./FinishParts.tsx";
 import { HomeList } from "./HomeList.tsx";
 import {
   ChannelButton,
@@ -88,6 +89,7 @@ function Pages({
   const { everyone, view } = useHomeView();
   const [only, setOnly] = React.useState<string>();
   const [adding, setAdding] = React.useState(false);
+  const [finishing, setFinishing] = React.useState<HomeTask>();
   const { handle, ref: root } = useSplit(
     session.scope,
     `${PLUGIN_ID}.task`,
@@ -106,11 +108,24 @@ function Pages({
       ),
     [only, shown, viewer, today],
   );
+  const related = React.useMemo(() => {
+    const id = opened?.task;
+    const parent = id && state.parents.get(id);
+    return new Set(
+      parent
+        ? [parent.id]
+        : [...state.parents].flatMap(([part, { id: its }]) =>
+            its === id ? [part] : [],
+          ),
+    );
+  }, [opened, state.parents]);
   const page: HomePage = {
     ...everywhere,
     ui,
     agenda,
     openId: opened?.task,
+    related,
+    finishParts: setFinishing,
     open: (one) =>
       homes.show(one && { channel: one.channel, task: one.task.id }),
     openPage,
@@ -214,6 +229,14 @@ function Pages({
               ) : null}
             </div>
           </div>
+          {finishing ? (
+            <FinishHere
+              key={finishing.task.id}
+              one={finishing}
+              onClose={() => setFinishing(undefined)}
+              services={services}
+            />
+          ) : null}
           {adding ? (
             <NewHere onClose={() => setAdding(false)} services={services} />
           ) : null}
@@ -471,6 +494,41 @@ function Panel({
   );
 }
 
+/** The question about a task's subtasks, on its channel's board. */
+function FinishHere({
+  one: { channel, task },
+  onClose,
+  services,
+}: {
+  one: HomeTask;
+  onClose(): void;
+  services: Services;
+}) {
+  const { session } = useHomePage();
+  const { board } = useBoard(services.boards, session, channel);
+  // Nothing shows until it has loaded.
+  const nothing = () => <></>;
+  return board ? (
+    <ChannelPage
+      board={board}
+      channel={channel}
+      frame={nothing}
+      services={services}
+      session={session}
+    >
+      <Finish id={task.id} onClose={onClose} />
+    </ChannelPage>
+  ) : null;
+}
+function Finish({ id, onClose }: { id: string; onClose(): void }) {
+  const { state } = usePage();
+  const task = state.tasks.find((one) => one.id === id);
+  const done = state.lanes.lanes.find(({ type }) => type === "done");
+  return task && done ? (
+    <FinishParts changes={{ lane: done.id }} onClose={onClose} task={task} />
+  ) : null;
+}
+
 /** The New task dialog, with the channel to choose. */
 function NewHere({
   onClose,
@@ -586,6 +644,8 @@ function Few({
         agenda,
         open,
         openId: undefined,
+        related: new Set(),
+        finishParts: () => {},
         openPage: services.openPage,
         ui: services.ui,
       }}
